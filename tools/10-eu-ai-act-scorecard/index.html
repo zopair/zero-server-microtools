@@ -34,13 +34,14 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertic
 #verdict{margin-bottom:10px}
 footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
 code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+td.nw{white-space:nowrap}
 </style>
 </head>
 <body>
 <header>
   <div class="brand">ZOPAIR · zero-server micro-tools · 10</div>
   <h1>EU AI Act Compliance Readiness Scorecard</h1>
-  <p class="lede">Answers a short questionnaire about a system, classifies its risk tier, lists the obligations that follow with their article references, and scores how much of the evidence already exists.</p>
+  <p class="lede">Answers a short questionnaire about a system, classifies its risk tier, lists the obligations that follow with their article references and the date each one applies from, separates what is already in force from what applies later, and scores how much of the evidence already exists.</p>
 </header>
 <main>
   <section class="card">
@@ -60,76 +61,114 @@ code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;borde
     <div class="row"><button id="dl">Download scorecard (JSON)</button><button id="dlmd">Download scorecard (Markdown)</button></div>
   </section>
 </main>
-<footer>Runs offline: no network request, no telemetry, no account, no legal database. Limits: this is a readiness aid, not legal advice. It maps your answers to a fixed set of obligations from Regulation (EU) 2024/1689 and cannot tell you whether your system is in scope, whether an exception applies, or how a supervisory authority will read it. Article references are indicative and must be checked against the current consolidated text. A qualified person must review any conclusion before it is relied on. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<footer>Runs offline: no network request, no telemetry, no account, no legal database. Limits: this is a readiness aid, not legal advice. It maps your answers to a fixed set of obligations from Regulation (EU) 2024/1689 and cannot tell you whether your system is in scope, whether an exception applies, or how a supervisory authority will read it. Application dates are read from Article 113 of Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744, in the EUR-Lex consolidated text as at 27 July 2026; the date shown for each obligation is the date that text gives it, and it goes stale when the regulation changes again. A qualified person must review any conclusion before it is relied on. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
 <script id="core">
 const CORE = (() => {
   const meta = { id: '10-eu-ai-act-scorecard', title: 'EU AI Act Compliance Readiness Scorecard', version: '1.0.0',
     summary: 'Classifies a system into an EU AI Act risk tier, lists the obligations that follow and scores the evidence already in place.' };
 
+  // Prohibited practices, Article 5. The two added by Regulation (EU) 2026/1744
+  // apply later than the rest, so each carries its own application date.
   const PROHIBITED = {
-    social_scoring: 'social scoring of people by public or private actors (Article 5(1)(c))',
-    manipulative: 'manipulative or deceptive techniques that distort behaviour and cause harm (Article 5(1)(a))',
-    exploit_vulnerability: 'exploiting a vulnerability of age, disability or social situation (Article 5(1)(b))',
-    biometric_categorisation: 'biometric categorisation of sensitive attributes (Article 5(1)(g))',
-    emotion_workplace: 'emotion recognition in the workplace or in education (Article 5(1)(f))',
-    rbi_scraping: 'untargeted scraping of facial images to build a database (Article 5(1)(e))',
-    predictive_policing: 'individual predictive policing based on profiling (Article 5(1)(d))',
+    social_scoring: { text: 'social scoring of people by public or private actors (Article 5(1)(c))', from: '2025-02-02' },
+    manipulative: { text: 'manipulative or deceptive techniques that distort behaviour and cause harm (Article 5(1)(a))', from: '2025-02-02' },
+    exploit_vulnerability: { text: 'exploiting a vulnerability of age, disability or social situation (Article 5(1)(b))', from: '2025-02-02' },
+    biometric_categorisation: { text: 'biometric categorisation of sensitive attributes (Article 5(1)(g))', from: '2025-02-02' },
+    emotion_workplace: { text: 'emotion recognition in the workplace or in education (Article 5(1)(f))', from: '2025-02-02' },
+    rbi_scraping: { text: 'untargeted scraping of facial images to build a database (Article 5(1)(e))', from: '2025-02-02' },
+    predictive_policing: { text: 'individual predictive policing based on profiling (Article 5(1)(d))', from: '2025-02-02' },
+    intimate_deepfake: { text: 'generating sexual or intimate imagery of an identifiable person without their consent (Article 5(1)(ba))', from: '2026-12-02' },
+    csam: { text: 'generating material of child sexual abuse (Article 5(1)(bb))', from: '2026-12-02' },
   };
   const HIGH_RISK_DOMAINS = {
     biometrics: 'biometric identification and categorisation',
     critical_infrastructure: 'management of critical infrastructure',
     education: 'education and vocational training',
     employment: 'employment, worker management and recruitment',
-    essential_services: 'access to essential public and private services, including creditworthiness',
+    essential_services: 'access to public and private essential services, including creditworthiness',
     law_enforcement: 'law enforcement',
     migration: 'migration, asylum and border control',
     justice: 'administration of justice and democratic processes',
   };
 
+  // Application dates. Every value below is read off Article 113 of Regulation (EU)
+  // 2024/1689 as amended by Regulation (EU) 2026/1744 (the Digital Omnibus on AI),
+  // in the EUR-Lex consolidated version as at 27 July 2026. Article 113 sets the date
+  // by chapter and section, so each obligation is dated by where it sits, not by its
+  // subject matter.
+  const DATES = {
+    entryIntoForce: '2024-08-01',
+    chapter1and2: '2025-02-02',
+    gpaiAndGovernance: '2025-08-02',
+    defaultRule: '2026-08-02',
+    newProhibitions: '2026-12-02',
+    annexIIIHighRisk: '2027-12-02',
+    annexIHighRisk: '2028-08-02',
+  };
+  const DATE_SOURCE = 'Application dates: Article 113 of Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (Digital Omnibus on AI), EUR-Lex consolidated text as at 27 July 2026.';
+
+  const BASIS = {
+    chapter1and2: 'Article 113(a): Chapters I and II apply from 2 February 2025',
+    newProhibitions: 'Article 113(a), second sentence: Article 5(1)(ba) and (bb) apply from 2 December 2026',
+    gpai: 'Article 113(b): Chapter V applies from 2 August 2025',
+    defaultRule: 'Article 113, second paragraph: applies from 2 August 2026',
+    annexIII: 'Article 113(c)(i): Chapter III Sections 1-3 apply from 2 December 2027 for high-risk systems under Article 6(2) and Annex III',
+    annexI: 'Article 113(c)(ii): Chapter III Sections 1-3 apply from 2 August 2028 for high-risk systems under Article 6(1) and Annex I',
+  };
+
   const OBLIGATIONS = [
-    { id: 'art5', ref: 'Article 5', title: 'Prohibited practices', tier: 'prohibited', field: null,
+    { id: 'art5', ref: 'Article 5', title: 'Prohibited practices', tier: 'prohibited', field: null, from: '2025-02-02', basis: BASIS.chapter1and2,
       evidence: 'A written determination that none of the prohibited practices applies' },
-    { id: 'art9', ref: 'Article 9', title: 'Risk management system', tier: 'high', field: 'risk_management',
+    { id: 'art9', ref: 'Article 9', title: 'Risk management system', tier: 'high', field: 'risk_management', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'A risk management file with identified risks, mitigations and residual risk accepted by a named owner' },
-    { id: 'art10', ref: 'Article 10', title: 'Data and data governance', tier: 'high', field: 'data_governance',
+    { id: 'art10', ref: 'Article 10', title: 'Data and data governance', tier: 'high', field: 'data_governance', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'Dataset documentation: provenance, labelling rules, bias examination, representativeness' },
-    { id: 'art11', ref: 'Article 11', title: 'Technical documentation', tier: 'high', field: 'technical_documentation',
+    { id: 'art11', ref: 'Article 11', title: 'Technical documentation', tier: 'high', field: 'technical_documentation', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'Annex IV technical documentation set, versioned with the system' },
-    { id: 'art12', ref: 'Article 12', title: 'Record-keeping and logging', tier: 'high', field: 'logging',
+    { id: 'art12', ref: 'Article 12', title: 'Record-keeping and logging', tier: 'high', field: 'logging', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'Automatic event logs retained for the declared period, with traceability to the model version' },
-    { id: 'art13', ref: 'Article 13', title: 'Instructions for use', tier: 'high', field: 'instructions',
+    { id: 'art13', ref: 'Article 13', title: 'Instructions for use', tier: 'high', field: 'instructions', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'Instructions covering intended purpose, accuracy, known limits and human oversight measures' },
-    { id: 'art14', ref: 'Article 14', title: 'Human oversight', tier: 'high', field: 'human_oversight',
+    { id: 'art14', ref: 'Article 14', title: 'Human oversight', tier: 'high', field: 'human_oversight', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'A described oversight measure with the authority, information and ability to intervene, plus who exercises it' },
-    { id: 'art15', ref: 'Article 15', title: 'Accuracy, robustness and cybersecurity', tier: 'high', field: 'accuracy_robustness',
+    { id: 'art15', ref: 'Article 15', title: 'Accuracy, robustness and cybersecurity', tier: 'high', field: 'accuracy_robustness', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'Accuracy metrics on the declared population, robustness tests, and a security assessment' },
-    { id: 'art43', ref: 'Article 43', title: 'Conformity assessment', tier: 'high', field: 'conformity_assessment',
+    { id: 'art43', ref: 'Article 43', title: 'Conformity assessment', tier: 'high', field: 'conformity_assessment', from: '2026-08-02', basis: BASIS.defaultRule,
+      note: 'Chapter III Section 5 is not deferred by Article 113(c), so the article applies from 2 August 2026; the Sections 1-3 requirements it assesses are deferred to 2 December 2027 or 2 August 2028.',
       evidence: 'A completed conformity assessment with the procedure followed and the result' },
-    { id: 'art48', ref: 'Article 48', title: 'CE marking', tier: 'high', field: 'ce_marking',
+    { id: 'art48', ref: 'Article 48', title: 'CE marking', tier: 'high', field: 'ce_marking', from: '2026-08-02', basis: BASIS.defaultRule,
+      note: 'Chapter III Section 5 is not deferred by Article 113(c); the underlying high-risk requirements are.',
       evidence: 'CE marking affixed and the EU declaration of conformity drawn up' },
-    { id: 'art49', ref: 'Article 49', title: 'Registration in the EU database', tier: 'high', field: 'registration',
+    { id: 'art49', ref: 'Article 49', title: 'Registration in the EU database', tier: 'high', field: 'registration', from: '2026-08-02', basis: BASIS.defaultRule,
+      note: 'Chapter III Section 5 is not deferred by Article 113(c); the underlying high-risk requirements are.',
       evidence: 'Registration entry in the EU database for high-risk systems' },
-    { id: 'art72', ref: 'Article 72', title: 'Post-market monitoring', tier: 'high', field: 'post_market',
+    { id: 'art72', ref: 'Article 72', title: 'Post-market monitoring', tier: 'high', field: 'post_market', from: '2026-08-02', basis: BASIS.defaultRule,
+      note: 'Chapter IX is not deferred by Article 113, so the article applies from 2 August 2026, while the high-risk duties it monitors are deferred.',
       evidence: 'A monitoring plan and the reports it produces' },
-    { id: 'art73', ref: 'Article 73', title: 'Serious incident reporting', tier: 'high', field: 'incident_reporting',
+    { id: 'art73', ref: 'Article 73', title: 'Serious incident reporting', tier: 'high', field: 'incident_reporting', from: '2026-08-02', basis: BASIS.defaultRule,
+      note: 'Chapter IX is not deferred by Article 113, so the article applies from 2 August 2026.',
       evidence: 'An incident process with the reporting route, owners and timelines' },
-    { id: 'art27', ref: 'Article 27', title: 'Fundamental rights impact assessment (deployers)', tier: 'deployer_high', field: 'fria',
+    { id: 'art27', ref: 'Article 27', title: 'Fundamental rights impact assessment (deployers)', tier: 'deployer_high', field: 'fria', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'A completed FRIA covering affected groups, risks and mitigation, notified to the market surveillance authority' },
-    { id: 'art50a', ref: 'Article 50(1)', title: 'Disclosure that a person is interacting with an AI system', tier: 'limited', field: 'transparency_disclosure',
+    { id: 'art50a', ref: 'Article 50(1)', title: 'Disclosure that a person is interacting with an AI system', tier: 'limited', field: 'transparency_disclosure', from: '2026-08-02', basis: BASIS.defaultRule,
       evidence: 'The disclosure as it appears to the user, and where it appears' },
-    { id: 'art50b', ref: 'Article 50(2)', title: 'Machine-readable marking of synthetic content', tier: 'limited', field: 'content_marking',
+    { id: 'art50b', ref: 'Article 50(2)', title: 'Machine-readable marking of synthetic content', tier: 'limited', field: 'content_marking', from: '2026-08-02', basis: BASIS.defaultRule,
+      note: 'Providers of systems already placed on the market before 2 August 2026 have until 2 December 2026 to comply.',
       evidence: 'The marking mechanism and a sample of marked output' },
-    { id: 'art53', ref: 'Article 53', title: 'General-purpose AI model obligations', tier: 'gpai', field: 'gpai_documentation',
+    { id: 'art53', ref: 'Article 53', title: 'General-purpose AI model obligations', tier: 'gpai', field: 'gpai_documentation', from: '2025-08-02', basis: BASIS.gpai,
       evidence: 'Model documentation, training data summary, copyright policy and a summary of training content' },
-    { id: 'art4', ref: 'Article 4', title: 'AI literacy of staff', tier: 'any', field: 'ai_literacy',
+    { id: 'art4', ref: 'Article 4', title: 'AI literacy of staff', tier: 'any', field: 'ai_literacy', from: '2025-02-02', basis: BASIS.chapter1and2,
       evidence: 'A training record showing the people operating the system were trained to an appropriate level' },
-    { id: 'art26', ref: 'Article 26', title: 'Deployer duties: use per instructions, monitoring, logs', tier: 'deployer_any', field: 'deployer_duties',
+    { id: 'art26', ref: 'Article 26', title: 'Deployer duties: use per instructions, monitoring, logs', tier: 'deployer_any', field: 'deployer_duties', from: 'highrisk', basis: BASIS.annexIII,
       evidence: 'A record that the system is used as instructed, with monitoring assigned and logs kept' },
   ];
 
-  function score(answers) {
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  function score(answers, opts) {
     if (!answers || typeof answers !== 'object') throw new Error('The input must be a JSON object.');
     const a = answers;
+    const asOf = (opts && opts.asOf) || today();
     const prohibited = Array.isArray(a.prohibited_practices) ? a.prohibited_practices.filter((p) => PROHIBITED[p]) : [];
     const domain = a.high_risk_domain && a.high_risk_domain !== 'none' ? a.high_risk_domain : null;
     const highRisk = prohibited.length === 0 && (!!a.safety_component || !!domain);
@@ -137,10 +176,21 @@ const CORE = (() => {
     const gpai = !!a.gpai;
     const role = a.role || 'provider';
 
+    // Article 113(c) dates high-risk obligations by which annex the system falls under:
+    // a product-safety component (Article 6(1), Annex I) later than an Annex III area.
+    const annex = a.safety_component ? 'I' : 'III';
+    const highRiskFrom = annex === 'I' ? DATES.annexIHighRisk : DATES.annexIIIHighRisk;
+    const highRiskBasis = annex === 'I' ? BASIS.annexI : BASIS.annexIII;
+
+    // A practice declared under Article 5(1)(ba) or (bb) only bites from 2 December 2026,
+    // so the Article 5 row carries the latest date among the practices actually declared.
+    const prohibitedFrom = prohibited.length ? prohibited.map((p) => PROHIBITED[p].from).sort().slice(-1)[0] : DATES.chapter1and2;
+    const prohibitedBasis = prohibitedFrom > DATES.chapter1and2 ? BASIS.newProhibitions : BASIS.chapter1and2;
+
     const tier = prohibited.length ? 'prohibited' : highRisk ? 'high-risk' : limited ? 'limited-risk' : 'minimal-risk';
     const obligations = OBLIGATIONS.map((o) => {
       let applies = false, why = '';
-      if (o.tier === 'prohibited') { applies = prohibited.length > 0; why = applies ? 'The declared practices are prohibited: ' + prohibited.map((p) => PROHIBITED[p]).join('; ') + '.' : 'No prohibited practice declared.'; }
+      if (o.tier === 'prohibited') { applies = prohibited.length > 0; why = applies ? 'The declared practices are prohibited: ' + prohibited.map((p) => PROHIBITED[p].text).join('; ') + '.' : 'No prohibited practice declared.'; }
       else if (o.tier === 'high') { applies = highRisk; why = highRisk ? (a.safety_component ? 'The system is a safety component of a product covered by Annex I.' : 'The system is used in a high-risk area: ' + (HIGH_RISK_DOMAINS[domain] || domain) + '.') : 'Not a high-risk system on these answers.'; }
       else if (o.tier === 'deployer_high') { applies = highRisk && role === 'deployer' && !!a.public_body; why = applies ? 'A public body deploying a high-risk system must run a fundamental rights impact assessment.' : 'Applies only to public-body deployers of high-risk systems.'; }
       else if (o.tier === 'limited') { applies = limited; why = limited ? (o.field === 'transparency_disclosure' ? 'The system interacts with people, who must be told.' : 'The system generates synthetic content, which must be marked.') : 'No transparency trigger declared.'; }
@@ -148,21 +198,32 @@ const CORE = (() => {
       else if (o.tier === 'deployer_any') { applies = role === 'deployer'; why = role === 'deployer' ? 'A deployer has its own duties under Article 26.' : 'Applies to deployers.'; }
       else if (o.tier === 'any') { applies = true; why = 'Applies to anyone operating an AI system in the EU.'; }
       const met = applies ? !!a[o.field] : null;
-      return { ...o, applies, why, met, evidence: o.evidence };
+      const appliesFrom = o.tier === 'prohibited' ? prohibitedFrom : o.from === 'highrisk' ? highRiskFrom : o.from;
+      return { ...o, applies, why, met, appliesFrom,
+        dateBasis: o.tier === 'prohibited' ? prohibitedBasis : o.from === 'highrisk' ? highRiskBasis : o.basis,
+        dateStatus: appliesFrom <= asOf ? 'in force' : 'applies later' };
     });
 
+    // A prohibited practice declared under Article 5(1)(ba) or (bb) is only a live
+    // prohibition once 2 December 2026 has passed.
     const applicable = obligations.filter((o) => o.applies);
     const met = applicable.filter((o) => o.met === true);
     const gaps = applicable.filter((o) => o.met !== true);
+    const inForce = applicable.filter((o) => o.dateStatus === 'in force');
+    const later = applicable.filter((o) => o.dateStatus === 'applies later');
+    const notApplicable = obligations.filter((o) => !o.applies);
     const readiness = applicable.length ? Math.round((met.length / applicable.length) * 100) : 100;
-    const nextActions = gaps.map((g) => ({ ref: g.ref, title: g.title, action: 'Produce or link: ' + g.evidence }));
+    const nextActions = gaps.map((g) => ({ ref: g.ref, title: g.title, appliesFrom: g.appliesFrom, dateStatus: g.dateStatus, action: 'Produce or link: ' + g.evidence }));
 
-    const headline = tier === 'prohibited'
+    const datesClause = 'As at ' + asOf + ', ' + inForce.length + ' of the ' + applicable.length + ' applicable obligation(s) are in force and ' + later.length + ' apply later.';
+    const headline = (tier === 'prohibited'
       ? 'Prohibited: this system cannot be placed on the EU market as described. ' + prohibited.length + ' prohibited practice(s) declared.'
-      : tier + ': ' + applicable.length + ' obligation(s) apply, ' + met.length + ' with evidence in place, ' + gaps.length + ' open. Readiness ' + readiness + '%.';
+      : tier + ': ' + applicable.length + ' obligation(s) apply, ' + met.length + ' with evidence in place, ' + gaps.length + ' open. Readiness ' + readiness + '%.')
+      + ' ' + datesClause;
 
-    return { tier, role, highRisk, limited, gpai, prohibited, domain, obligations, applicable: applicable.length, met: met.length, gaps, readiness, nextActions, headline,
-      disclaimer: 'Readiness aid only, not legal advice. Article references are indicative; check the current consolidated text and take qualified advice before relying on this.' };
+    return { tier, role, highRisk, limited, gpai, prohibited, domain, annex, asOf, obligations, applicable: applicable.length, met: met.length, gaps, inForce, later, notApplicable, readiness, nextActions, headline,
+      dates: DATES, dateSource: DATE_SOURCE,
+      disclaimer: 'Readiness aid only, not legal advice. Application dates follow Article 113 of the consolidated text as at 27 July 2026 and must be re-checked against the current text; take qualified advice before relying on this.' };
   }
 
   const SAMPLE = JSON.stringify({
@@ -182,7 +243,7 @@ const CORE = (() => {
     transparency_disclosure: true, content_marking: false, gpai_documentation: false, fria: false,
   }, null, 2);
 
-  return { meta, score, PROHIBITED, HIGH_RISK_DOMAINS, OBLIGATIONS, SAMPLE, SAMPLE_CHAT };
+  return { meta, score, PROHIBITED, HIGH_RISK_DOMAINS, OBLIGATIONS, DATES, DATE_SOURCE, SAMPLE, SAMPLE_CHAT };
 })();
 </script>
 <script>
@@ -198,15 +259,27 @@ const CORE = (() => {
     last = res;
     $('out').hidden = false;
     const tone = res.tier === 'prohibited' ? 'bad' : res.readiness >= 80 ? 'ok' : res.readiness >= 40 ? 'warn' : 'bad';
-    $('status').textContent = res.applicable + ' obligation(s) apply';
+    $('status').textContent = res.applicable + ' obligation(s) apply · ' + res.inForce.length + ' in force, ' + res.later.length + ' later';
     $('verdict').innerHTML = '<span class="pill ' + tone + '">' + res.tier.toUpperCase() + '</span> <strong>' + esc(res.headline) + '</strong>';
     $('summary').innerHTML = '<div style="height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0 4px"><div style="height:100%;width:' + res.readiness + '%;background:var(--' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad') + ')"></div></div>' +
-      '<table><tr><th>Risk tier</th><th>Role</th><th>Obligations</th><th>Evidence in place</th><th>Open</th><th>Readiness</th></tr>' +
-      '<tr><td>' + res.tier + '</td><td>' + res.role + '</td><td>' + res.applicable + '</td><td>' + res.met + '</td><td>' + res.gaps.length + '</td><td><strong>' + res.readiness + '%</strong></td></tr></table>';
-    $('detail').innerHTML = '<h2>Obligations</h2><table><tr><th>Reference</th><th>Obligation</th><th>Applies</th><th>Why</th><th>Evidence in place</th><th>Evidence needed</th></tr>' +
-      res.obligations.map((o) => '<tr><td>' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td><span class="pill ' + (o.applies ? 'warn' : 'ok') + '">' + (o.applies ? 'yes' : 'no') + '</span></td><td>' + esc(o.why) + '</td><td>' + (o.applies ? (o.met ? '<span class="pill ok">yes</span>' : '<span class="pill bad">no</span>') : '-') + '</td><td>' + esc(o.applies ? o.evidence : '') + '</td></tr>').join('') + '</table>' +
-      (res.nextActions.length ? '<h2>Next actions, in order</h2><ol>' + res.nextActions.map((n) => '<li><strong>' + esc(n.ref) + '</strong> ' + esc(n.title) + ' — ' + esc(n.action) + '</li>').join('') + '</ol>' : '') +
-      '<p class="status" style="margin-top:12px">' + esc(res.disclaimer) + '</p>';
+      '<table><tr><th>Risk tier</th><th>Role</th><th>Obligations</th><th>In force</th><th>Applies later</th><th>Evidence in place</th><th>Open</th><th>Readiness</th></tr>' +
+      '<tr><td>' + res.tier + '</td><td>' + res.role + '</td><td>' + res.applicable + '</td><td>' + res.inForce.length + '</td><td>' + res.later.length + '</td><td>' + res.met + '</td><td>' + res.gaps.length + '</td><td><strong>' + res.readiness + '%</strong></td></tr></table>';
+
+    const nowTable = res.inForce.length
+      ? '<table><tr><th>Reference</th><th>Obligation</th><th>Applies from</th><th>Evidence in place</th><th>Evidence needed</th></tr>' +
+        res.inForce.map((o) => '<tr><td class="nw">' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td class="nw">' + esc(o.appliesFrom) + '</td><td>' + (o.met ? '<span class="pill ok">yes</span>' : '<span class="pill bad">no</span>') + '</td><td>' + esc(o.evidence) + '</td></tr>').join('') + '</table>'
+      : '<p class="status">No applicable obligation has an application date on or before ' + esc(res.asOf) + '.</p>';
+    const laterTable = res.later.length
+      ? '<table><tr><th>Reference</th><th>Obligation</th><th>Applies from</th><th>Why that date</th><th>Evidence needed</th></tr>' +
+        res.later.map((o) => '<tr><td class="nw">' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td class="nw">' + esc(o.appliesFrom) + '</td><td>' + esc(o.dateBasis) + '</td><td>' + esc(o.evidence) + '</td></tr>').join('') + '</table>'
+      : '<p class="status">Every applicable obligation is already in force.</p>';
+
+    $('detail').innerHTML = '<h2>Obligations in force as at ' + esc(res.asOf) + '</h2>' + nowTable +
+      '<h2>Obligations that apply later</h2>' + laterTable +
+      (res.notApplicable.length ? '<h2>Obligations that do not apply on these answers</h2><table><tr><th>Reference</th><th>Obligation</th><th>Why not</th></tr>' +
+        res.notApplicable.map((o) => '<tr><td>' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td>' + esc(o.why) + '</td></tr>').join('') + '</table>' : '') +
+      (res.nextActions.length ? '<h2>Next actions, in order</h2><ol>' + res.nextActions.map((n) => '<li><strong>' + esc(n.ref) + '</strong> ' + esc(n.title) + ' — ' + esc(n.action) + ' <span class="status">(from ' + esc(n.appliesFrom) + ')</span></li>').join('') + '</ol>' : '') +
+      '<p class="status" style="margin-top:12px">' + esc(res.dateSource) + ' ' + esc(res.disclaimer) + '</p>';
     publish({ ok: true, verdict: res.tier, summary: res.headline });
   }
   function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
@@ -216,13 +289,18 @@ const CORE = (() => {
     a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   function markdown(r) {
+    const row = (o) => '- [' + (o.met ? 'x' : ' ') + '] **' + o.ref + '** ' + o.title + ' — applies from ' + o.appliesFrom + ' — evidence: ' + o.evidence;
     return ['# EU AI Act readiness scorecard', '',
-      '- Risk tier: **' + r.tier + '**', '- Role: ' + r.role, '- Readiness: ' + r.readiness + '% (' + r.met + ' of ' + r.applicable + ')', '',
-      '## Obligations', '',
-      ...r.obligations.filter((o) => o.applies).map((o) => '- [' + (o.met ? 'x' : ' ') + '] **' + o.ref + '** ' + o.title + ' — evidence: ' + o.evidence),
+      '- Risk tier: **' + r.tier + '**', '- Role: ' + r.role,
+      '- Readiness: ' + r.readiness + '% (' + r.met + ' of ' + r.applicable + ')',
+      '- Assessed as at: ' + r.asOf, '',
+      '## In force as at ' + r.asOf, '',
+      ...(r.inForce.length ? r.inForce.map(row) : ['- none']),
+      '', '## Applies later', '',
+      ...(r.later.length ? r.later.map((o) => row(o) + ' (why: ' + o.dateBasis + ')') : ['- none']),
       '', '## Next actions', '',
-      ...r.nextActions.map((n, i) => (i + 1) + '. ' + n.ref + ' ' + n.title + ': ' + n.action),
-      '', '---', r.disclaimer, 'Copyright (c) 2026 ALY HUSSEIN ZOPAIR. All rights reserved.'].join('\n');
+      ...r.nextActions.map((n, i) => (i + 1) + '. ' + n.ref + ' ' + n.title + ' (from ' + n.appliesFrom + '): ' + n.action),
+      '', '---', r.dateSource, r.disclaimer, 'Copyright (c) 2026 ALY HUSSEIN ZOPAIR. All rights reserved.'].join('\n');
   }
 
   $('sample').onclick = () => { $('in').value = CORE.SAMPLE; $('status').textContent = ''; };

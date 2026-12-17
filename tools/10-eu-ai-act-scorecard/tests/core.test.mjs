@@ -72,3 +72,93 @@ test('the disclaimer travels with the result', () => {
   assert.match(r.disclaimer, /not legal advice/);
   assert.throws(() => CORE.score(null), /JSON object/);
 });
+
+// Application dates: Article 113 of Regulation (EU) 2024/1689 as amended by
+// Regulation (EU) 2026/1744, consolidated text as at 27 July 2026.
+test('the application dates are the ones Article 113 gives', () => {
+  assert.deepEqual(CORE.DATES, {
+    entryIntoForce: '2024-08-01',
+    chapter1and2: '2025-02-02',
+    gpaiAndGovernance: '2025-08-02',
+    defaultRule: '2026-08-02',
+    newProhibitions: '2026-12-02',
+    annexIIIHighRisk: '2027-12-02',
+    annexIHighRisk: '2028-08-02',
+  });
+});
+
+test('every obligation carries an application date and the article it comes from', () => {
+  const r = CORE.score(JSON.parse(CORE.SAMPLE), { asOf: '2026-12-17' });
+  assert.equal(r.obligations.length, 19);
+  for (const o of r.obligations) {
+    assert.match(o.appliesFrom, /^\d{4}-\d{2}-\d{2}$/, o.ref + ' has no application date');
+    assert.ok(o.dateBasis && o.dateBasis.startsWith('Article 113'), o.ref + ' does not say which part of Article 113 dates it');
+    assert.ok(['in force', 'applies later'].includes(o.dateStatus));
+  }
+  assert.match(r.dateSource, /2026\/1744/);
+  assert.match(r.dateSource, /27 July 2026/);
+});
+
+test('high-risk obligations are dated by annex: Annex III 2027, Annex I 2028', () => {
+  const annexIII = CORE.score({ role: 'provider', high_risk_domain: 'employment' }, { asOf: '2026-12-17' });
+  const art9 = annexIII.obligations.find((o) => o.ref === 'Article 9');
+  assert.equal(art9.appliesFrom, '2027-12-02');
+  assert.equal(art9.dateStatus, 'applies later');
+  assert.equal(annexIII.annex, 'III');
+
+  const annexI = CORE.score({ role: 'provider', high_risk_domain: 'none', safety_component: true }, { asOf: '2026-12-17' });
+  const art9i = annexI.obligations.find((o) => o.ref === 'Article 9');
+  assert.equal(art9i.appliesFrom, '2028-08-02');
+  assert.equal(annexI.annex, 'I');
+});
+
+test('in force and later are separated, and together they are every applicable obligation', () => {
+  const r = CORE.score(JSON.parse(CORE.SAMPLE), { asOf: '2026-12-17' });
+  assert.equal(r.inForce.length + r.later.length, r.applicable);
+  assert.ok(r.inForce.every((o) => o.appliesFrom <= '2026-12-17'));
+  assert.ok(r.later.every((o) => o.appliesFrom > '2026-12-17'));
+  // The transparency, GPAI and literacy dates are already behind us; the high-risk core is not.
+  assert.deepEqual(r.inForce.map((o) => o.ref).sort(), ['Article 4', 'Article 43', 'Article 48', 'Article 49', 'Article 72', 'Article 73']);
+  assert.ok(r.later.some((o) => o.ref === 'Article 9'));
+  assert.match(r.headline, /6 of the 13 applicable obligation\(s\) are in force/);
+});
+
+test('transparency, GPAI and AI literacy carry their own dates', () => {
+  const chat = CORE.score(JSON.parse(CORE.SAMPLE_CHAT), { asOf: '2026-12-17' });
+  const by = (ref) => chat.obligations.find((o) => o.ref === ref);
+  assert.equal(by('Article 50(1)').appliesFrom, '2026-08-02');
+  assert.equal(by('Article 50(2)').appliesFrom, '2026-08-02');
+  assert.equal(by('Article 53').appliesFrom, '2025-08-02');
+  assert.equal(by('Article 4').appliesFrom, '2025-02-02');
+  assert.equal(by('Article 53').dateStatus, 'in force');
+  assert.equal(by('Article 50(2)').dateStatus, 'in force');
+  assert.match(by('Article 50(2)').note, /2 December 2026/);
+});
+
+test('the December 2026 prohibitions are dated later than the rest of Article 5', () => {
+  const old = CORE.score({ role: 'provider', high_risk_domain: 'none', prohibited_practices: ['social_scoring'] }, { asOf: '2026-12-17' });
+  assert.equal(old.obligations.find((o) => o.ref === 'Article 5').appliesFrom, '2025-02-02');
+
+  const added = CORE.score({ role: 'provider', high_risk_domain: 'none', prohibited_practices: ['csam'] }, { asOf: '2026-12-17' });
+  const art5 = added.obligations.find((o) => o.ref === 'Article 5');
+  assert.equal(art5.appliesFrom, '2026-12-02');
+  assert.equal(art5.dateStatus, 'in force'); // 17 December 2026 is after 2 December 2026
+  assert.match(art5.dateBasis, /5\(1\)\(ba\) and \(bb\)/);
+
+  // Before that date the same declaration is not yet a live prohibition.
+  const before = CORE.score({ role: 'provider', high_risk_domain: 'none', prohibited_practices: ['csam'] }, { asOf: '2026-11-01' });
+  assert.equal(before.obligations.find((o) => o.ref === 'Article 5').dateStatus, 'applies later');
+  assert.deepEqual(before.later.map((o) => o.ref), ['Article 5']);
+  assert.deepEqual(before.inForce.map((o) => o.ref), ['Article 4']); // Article 4 has applied since 2 February 2025
+});
+
+test('the classification itself is unchanged by the dates', () => {
+  const r = CORE.score(JSON.parse(CORE.SAMPLE), { asOf: '2026-12-17' });
+  assert.equal(r.tier, 'high-risk');
+  assert.equal(r.applicable, 13);
+  assert.equal(r.readiness, 46);
+  const early = CORE.score(JSON.parse(CORE.SAMPLE), { asOf: '2025-01-01' });
+  assert.equal(early.tier, 'high-risk');
+  assert.equal(early.applicable, 13);
+  assert.equal(early.inForce.length, 0); // nothing applies yet on 1 January 2025
+});

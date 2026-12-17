@@ -73,6 +73,30 @@ test('a head hash catches an appended entry', () => {
   assert.ok(r.problems.some((p) => p.code === 'HEAD_MISMATCH'));
 });
 
+test('a saved head hash catches deletion of the last entry', () => {
+  const full = CORE.build([
+    { ts: 't1', actor: 'a', action: 'one', payload: {} },
+    { ts: 't2', actor: 'a', action: 'two', payload: {} },
+    { ts: 't3', actor: 'a', action: 'three', payload: {} },
+  ]);
+  const head = CORE.verify(log(full)).head; // recorded the last time the log was verified
+  const truncated = log(full.slice(0, 2)); // the last record was deleted afterwards
+
+  // Without the recorded head hash the truncation is invisible: the remaining chain is intact.
+  const blind = CORE.verify(truncated);
+  assert.equal(blind.ok, true);
+  assert.equal(blind.entries, 2);
+
+  // With it, the same file is caught.
+  const caught = CORE.verify(truncated, { expectedHead: head });
+  assert.equal(caught.ok, false);
+  assert.ok(caught.problems.some((p) => p.code === 'HEAD_MISMATCH'));
+  assert.equal(caught.critical, 1);
+
+  // And the head hash still matches the log it came from.
+  assert.equal(CORE.verify(log(full), { expectedHead: head }).ok, true);
+});
+
 test('invalid JSON and missing fields are reported, not swallowed', () => {
   const r = CORE.verify('{"seq":1,"ts":"t","actor":"a","action":"x","payload":{}}\nnot json');
   assert.equal(r.ok, false);

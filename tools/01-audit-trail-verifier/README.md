@@ -20,7 +20,7 @@ When an agent takes actions on its own — calling tools, updating records, spen
 4. Checks that each entry's `prev` equals the previous entry's `hash`, and that `seq` runs 1, 2, 3 … without gaps: a break means an entry was removed, duplicated or reordered.
 5. Flags timestamps that go backwards (warning, not proof of tampering).
 6. If you paste the shared HMAC key, verifies every `sig` with HMAC-SHA256, which also catches a forged entry written by someone who could edit the file but not sign it.
-7. If you paste an expected head hash, proves that nothing was appended or replaced at the end.
+7. If you paste an expected head hash into the **Expected head hash** field, proves that nothing was appended or removed at the end: the last entry's hash must equal the value you recorded at the previous verification.
 8. Produces a verdict, a table of problems with line numbers, and a JSON report you can download.
 
 It also ships two built-in examples: a clean six-entry agent run, and the same run with one payload edited and one step deleted, so the detection is visible in ten seconds.
@@ -35,7 +35,7 @@ It also ships two built-in examples: a clean six-entry agent run, and the same r
 
 - **Event log**: JSONL text, pasted or opened as a file. One JSON object per line.
 - **HMAC key** (optional): the shared secret the log was signed with. Leave empty if the log has no `sig` fields.
-- **Expected head hash** (optional, via the report): the last entry's hash as recorded when you last verified.
+- **Expected head hash** (optional, the text field next to the HMAC key): the last entry's hash as recorded when you last verified. Leave it empty on a first run; the report gives you the value to record. Supplying it is the only way to detect a record deleted from the end of the log, because the remaining entries still hash and link correctly.
 
 Entry shape:
 
@@ -54,7 +54,7 @@ Entry shape:
 
 - It verifies the log you give it. If the whole log was regenerated from scratch with correct hashes by someone who controls the writer, the chain will verify; a hash chain proves internal consistency, not that the writer was honest. Signing with a key held outside the log's writer is what closes that gap, and that is what the optional HMAC check is for.
 - It cannot recover a deleted entry, and it cannot tell you what an entry *should* have said.
-- Truncation at the end is invisible unless you supply the expected head hash.
+- Truncation at the end is invisible unless you supply the expected head hash from a previous verification. Keep that value outside the log, or anyone who can rewrite the log can also rewrite the head.
 - SHA-256 and HMAC-SHA256 are implemented in plain JavaScript in this file (no WebCrypto, so it also runs on `file://` in every browser). They are checked against the FIPS 180-4 and RFC 4231 test vectors in the test suite. This is not a side-channel-hardened implementation and is not intended to protect a key on a hostile machine.
 - A `TS_REGRESSION` warning is a hint, not proof: clocks and time zones in logs are often wrong.
 - It is not an audit opinion and not evidence in a legal sense on its own.
@@ -65,7 +65,7 @@ Entry shape:
 node --test tools/01-audit-trail-verifier/tests/core.test.mjs
 ```
 
-The suite covers the published SHA-256 and HMAC vectors, a clean chain, an edited payload, a deleted entry, a reordered pair, a wrong signing key, a head-hash mismatch, invalid JSON, and key-order-independent canonicalisation.
+The suite covers the published SHA-256 and HMAC vectors, a clean chain, an edited payload, a deleted entry, a reordered pair, a wrong signing key, a head-hash mismatch, invalid JSON, and key-order-independent canonicalisation. It also proves the point of the expected head hash: a log with its last record deleted verifies as clean when no head hash is supplied, and is caught as a `HEAD_MISMATCH` when the previously recorded head hash is supplied.
 
 ## Licence
 

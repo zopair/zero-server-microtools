@@ -5,7 +5,7 @@ This is the operating plan for the programme announced on LinkedIn: 100 small to
 - Owner: Aly Hussein Zopair (GitHub `zopair`, Gumroad `zopair.gumroad.com`)
 - Repository: one monorepo, `zopair/zero-server-microtools`
 - Status today: phase 1, batch 1 (tools 01-10) built, tested and documented; 90 tools planned
-- Licence: proprietary, all rights reserved (see `LICENSE`, `LICENSING.md`, `NOTICE`)
+- Licence: proprietary, all rights reserved. Standalone downloads are $100 per tool; commercial and evaluation licences are by written agreement only (see `LICENSE`, `LICENSING.md`, `NOTICE`)
 
 ---
 
@@ -91,7 +91,7 @@ A tool is done only when all nine checks pass. `scripts/verify.mjs` and `scripts
 ## 6. Packaging and Gumroad rule
 
 - Each tool is packaged as one standalone download: `dist/NN-slug.zip` containing `index.html` and `README.md`. The HTML file alone is also shipped as `dist/NN-slug.html` for buyers who want the single file.
-- **One Gumroad product per tool, one price: $100.** This follows the standing pricing rule for all Zopair products: $100, no discount codes, no launch pricing, no "regular $X" text.
+- **One Gumroad product per tool, one price: $100.** This follows the standing pricing rule for all Zopair products: $100, no discount codes, no launch pricing, no "regular $X" text. This is the price of the standalone download only; it is not a licence fee. `README.md` (Licence) and `LICENSING.md` (Price) state the same $100, and licence fees for commercial or evaluation use are not published anywhere: they are set in a signed agreement.
 - Listing contents, the same shape every time: the problem in one paragraph, what the tool does, a screenshot of it working, what the buyer receives (the zip), the licence summary (proprietary; commercial use by written agreement; no resale), the limits, and a statement that it runs offline with no account and no server.
 - No product is listed before its tool passes the batch gate. No claims about a tool that has not been tested are allowed in a listing.
 - Bundles, if they happen, are a separate product decision for the owner. This plan does not create one.
@@ -142,7 +142,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Cannot recover a deleted entry; end-truncation needs a recorded head hash.
 - **Effort:** 1.5 d · **Phase 1 · Highest priority**, batch 1
-- **Built:** `tools/01-audit-trail-verifier/index.html` — SHA-256 and HMAC chain verifier, two built-in logs. **11 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
+- **Built:** `tools/01-audit-trail-verifier/index.html` — SHA-256 and HMAC chain verifier, two built-in logs, expected head hash input. **12 tests passing** (11 at first build; 1 added in the repair review), rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 02 · Offline PII Redactor
 
@@ -241,7 +241,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Readiness aid, not legal advice; article references need checking against current text.
 - **Effort:** 2 d · **Phase 1 · Highest priority**, batch 1
-- **Built:** `tools/10-eu-ai-act-scorecard/index.html` — Risk tier, obligation list, readiness score and next actions. **10 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
+- **Built:** `tools/10-eu-ai-act-scorecard/index.html` — Risk tier, obligation list with application dates split into in force and applies later, readiness score and next actions. **17 tests passing** (10 at first build; 7 added in the repair review), rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 11 · Contract Penalty & Hidden Fee Extractor
 

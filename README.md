@@ -6,7 +6,7 @@
 
 ## Status
 
-- **Phase 1, batch 1 (tools 01-10): built, tested and verified locally.** 99 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
+- **Phase 1, batch 1 (tools 01-10): built, tested and verified locally.** 107 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
 - **Tools 11-100: planned.** Each has a per-project plan in `PLAN.md` with its problem, input, output, deterministic scope, limits, effort and batch.
 - **Published where:** this repository is the source. Standalone downloads are packaged with `npm run package` and listed one per tool, at the single price of $100, with no discount codes.
 
@@ -170,4 +170,10 @@ Most of the 100 fit the zero-server shape exactly. Seven depend on a live data f
 
 ## Licence
 
-Proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved. No use, copying, modification, sublicensing or distribution without a written licence. Commercial and evaluation licences are available by written agreement only; see `LICENSING.md`. Third-party components keep their own terms; see `NOTICE`.
+Proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved. No use, copying, modification, sublicensing or distribution without a written licence.
+
+- **Individual use** — buy the standalone download for a tool and use that one file yourself, for your own evaluation and internal work, with the copyright notice kept in place. No agreement needed.
+- **Commercial use** — an organisation using a tool in its operations or inside something it delivers needs a written commercial licence.
+- **Redistribution** — reselling, republishing, bundling or hosting the file for others needs a written licence that grants it. Buying a download does not.
+
+The one published price is **$100 per tool** for the standalone download, with no discount codes; `PLAN.md` section 6 and `LICENSING.md` state the same price. Fees for commercial and evaluation licences are not published and are set only in a signed agreement. Third-party components keep their own terms; see `NOTICE`.

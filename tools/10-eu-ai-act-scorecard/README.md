@@ -18,6 +18,7 @@ The EU AI Act is not one rule; it is a tiered set of duties that switches on dep
 2. Classifies the **risk tier**: prohibited, high-risk, limited-risk or minimal-risk.
 3. Builds the **obligation list** for that tier with article references: Article 5 (prohibitions), 9-15 (risk management, data governance, technical documentation, logging, instructions, human oversight, accuracy and robustness), 43 (conformity assessment), 48 (CE marking), 49 (registration), 72 (post-market monitoring), 73 (incident reporting), 27 (fundamental rights impact assessment for public-body deployers), 50 (transparency and synthetic-content marking), 53 (general-purpose model obligations), 26 (deployer duties), 4 (AI literacy).
 4. Marks each obligation as applying or not, with the reason, and as having evidence or not.
+4a. Dates every obligation and splits the applicable ones into **already in force** and **applies later**, using the application date the regulation itself gives that article (see below).
 5. Scores **readiness** as evidence in place over applicable obligations, and produces an ordered list of next actions, each naming the artefact to produce.
 6. Exports a JSON scorecard and a Markdown version with checkboxes.
 
@@ -30,18 +31,42 @@ The EU AI Act is not one rule; it is a tiered set of duties that switches on dep
 
 - JSON questionnaire. Booleans for the evidence fields: `risk_management`, `data_governance`, `technical_documentation`, `logging`, `instructions`, `human_oversight`, `accuracy_robustness`, `conformity_assessment`, `ce_marking`, `registration`, `post_market`, `incident_reporting`, `transparency_disclosure`, `content_marking`, `gpai_documentation`, `ai_literacy`, `deployer_duties`, `fria`.
 - Classification fields: `role`, `high_risk_domain` (one of the Annex III areas or `none`), `safety_component`, `prohibited_practices[]`, `interacts_with_people`, `generates_synthetic_content`, `gpai`, `public_body`.
+- `prohibited_practices[]` takes any of `social_scoring`, `manipulative`, `exploit_vulnerability`, `biometric_categorisation`, `emotion_workplace`, `rbi_scraping`, `predictive_policing`, `intimate_deepfake`, `csam`.
+- The assessment date defaults to today. `CORE.score(answers, { asOf: 'YYYY-MM-DD' })` scores as at another date, which is how the tests pin the in-force / later split.
 
 ## Outputs
 
 - **Tier and headline**: obligations that apply, evidence in place, open items, readiness percentage.
-- **Obligation table**: reference, obligation, applies, why, evidence in place, evidence needed.
+- **Two obligation tables**: everything already in force as at the assessment date, then everything that applies later. Each row carries the reference, the obligation, its application date and, for the later group, which part of Article 113 gives that date.
+- **A third table** of obligations that do not apply on the answers, with the reason.
 - **Next actions**, in order.
 - **Markdown scorecard** with checkboxes, and a **JSON report**.
+
+## Application dates and where they come from
+
+The dates in the tool are not from memory. They were read from **Article 113 of Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (the Digital Omnibus on AI)**, in the **EUR-Lex consolidated version as at 27 July 2026** (CELEX 02024R1689-20260727, `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02024R1689-20260727`), cross-checked against the European Commission's AI Act Service Desk pages for Article 113 (`https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-113`) and its implementation timeline (`https://ai-act-service-desk.ec.europa.eu/en/ai-act/eu-ai-act-implementation-timeline`). Checked 17 December 2026.
+
+Article 113 dates the regulation by chapter and section, so each obligation is dated by where it sits:
+
+| Date | What it covers | Article 113 |
+|---|---|---|
+| 1 August 2024 | Entry into force (twentieth day after publication) | first paragraph |
+| 2 February 2025 | Chapter I (Article 4, AI literacy) and Chapter II (Article 5 prohibitions) | (a) |
+| 2 August 2025 | Chapter V (general-purpose AI models, Articles 53-55), Chapter VII governance, Chapter XII penalties, Article 78, Chapter III Section 4 | (b) |
+| 2 August 2026 | The default: everything not listed elsewhere, including Article 50 transparency, Chapter III Section 5 (Articles 43, 48, 49) and Chapter IX (Articles 72, 73) | second paragraph |
+| 2 December 2026 | Article 5(1)(ba) and (bb) prohibitions (intimate deepfakes, child sexual abuse material) and Article 5(1a), (1b) | (a), second sentence |
+| 2 December 2027 | Chapter III Sections 1-3 for high-risk systems under Article 6(2) and Annex III: Articles 9-15, 26, 27 | (c)(i) |
+| 2 August 2028 | Chapter III Sections 1-3 for high-risk systems under Article 6(1) and Annex I | (c)(ii) |
+
+Two consequences the tool shows rather than hides. First, the high-risk core (Articles 9-15, 26, 27) is **not** in force on the original timetable: the Digital Omnibus moved it to 2 December 2027 for Annex III systems and 2 August 2028 for Annex I products. Second, Articles 43, 48, 49, 72 and 73 sit in chapters that Article 113 does not defer, so their own application date is 2 August 2026 even though the high-risk requirements they assess or monitor are deferred; each of those rows says so in its "why that date" note.
+
+This table is a reading of one article on one date. It is not maintained by anyone, and it goes stale the moment the regulation is amended again.
 
 ## Limits
 
 - This is a readiness aid, not legal advice. It cannot tell you whether your system is in scope, whether an exception applies, or how a supervisory authority will read it.
-- Article references are indicative and must be checked against the current consolidated text of Regulation (EU) 2024/1689, including any later amendments and implementing acts.
+- Article references and application dates are read off the consolidated text as at 27 July 2026 and must be checked against the current text, including any later amendment or implementing act. The tool cannot tell you that a date has changed; the page footer and this README carry the date of the text used.
+- The date shown for an obligation is the article's own application date under Article 113, not a statement that the duty is being enforced against you on that day.
 - The questionnaire is deliberately short. It does not cover every Annex III sub-point, the product-safety route through Annex I in detail, or the specific rules for law enforcement and migration systems.
 - "Evidence in place" is your own claim. The tool records it; it does not verify it.
 - Readiness is a ratio of checkboxes, not a compliance opinion. A 100% score means every listed artefact is claimed, nothing more.
@@ -53,6 +78,8 @@ node --test tools/10-eu-ai-act-scorecard/tests/core.test.mjs
 ```
 
 Covers the prohibited tier, high-risk classification from a domain and from a safety component, the limited-risk transparency duties, general-purpose model obligations, deployer duties, readiness arithmetic, the gap and next-action lists, and the error on a non-object input.
+
+It also covers the dates: that the date table is the one Article 113 gives, that every obligation carries an application date and the Article 113 limb it comes from, that Annex III high-risk obligations are dated 2 December 2027 and Annex I ones 2 August 2028, that the in-force and later groups together are exactly the applicable obligations, that the transparency, GPAI and AI-literacy articles carry their own dates, that the December 2026 prohibitions are dated later than the rest of Article 5 and are not yet live before that date, and that the risk classification and readiness score do not change with the assessment date.
 
 ## Licence
 
