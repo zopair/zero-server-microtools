@@ -6,7 +6,7 @@
 
 ## Status
 
-- **Phase 1, batch 1 (tools 01-10): built, tested and verified locally.** 107 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
+- **Phase 1, batch 1 (tools 01-10): built, tested and verified locally.** 112 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
 - **Tools 11-100: planned.** Each has a per-project plan in `PLAN.md` with its problem, input, output, deterministic scope, limits, effort and batch.
 - **Published where:** this repository is the source. Standalone downloads are packaged with `npm run package` and listed one per tool, at the single price of $100, with no discount codes.
 

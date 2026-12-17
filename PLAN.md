@@ -241,7 +241,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Readiness aid, not legal advice; article references need checking against current text.
 - **Effort:** 2 d · **Phase 1 · Highest priority**, batch 1
-- **Built:** `tools/10-eu-ai-act-scorecard/index.html` — Risk tier, obligation list with application dates split into in force and applies later, readiness score and next actions. **17 tests passing** (10 at first build; 7 added in the repair review), rendered check passing, README and daily post written. Status: VERIFIED locally.
+- **Built:** `tools/10-eu-ai-act-scorecard/index.html` — Risk tier, obligation list with application dates split into in force and applies later, readiness score and next actions. **22 tests passing** (10 at first build; 12 added in the repair review), rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 11 · Contract Penalty & Hidden Fee Extractor
 

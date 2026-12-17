@@ -197,3 +197,14 @@ test('on and after 2 December 2026 all three cases are prohibited', () => {
     assert.equal(tierOf(practices, '2026-12-17'), 'prohibited', practices.join('+') + ' on 2026-12-17');
   }
 });
+
+test('with two live prohibitions the Article 5 row carries the oldest date and its basis', () => {
+  const r = CORE.score({ ...plain, prohibited_practices: ['social_scoring', 'csam'] }, { asOf: '2026-12-17' });
+  const art5 = r.obligations.find((o) => o.ref === 'Article 5');
+  assert.equal(r.tier, 'prohibited');
+  assert.equal(art5.appliesFrom, '2025-02-02'); // the oldest in-force practice, not the newest
+  assert.match(art5.dateBasis, /Chapters I and II/); // the Chapter I/II limb, not the December 2026 one
+  assert.doesNotMatch(art5.dateBasis, /5\(1\)\(ba\)/);
+  assert.equal(art5.dateStatus, 'in force');
+  assert.deepEqual(r.pendingProhibited, []);
+});

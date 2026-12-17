@@ -188,7 +188,11 @@ const CORE = (() => {
 
     // A practice declared under Article 5(1)(ba) or (bb) only bites from 2 December 2026,
     // so the Article 5 row carries the latest date among the practices actually declared.
-    const prohibitedFrom = prohibited.length ? prohibited.map((p) => PROHIBITED[p].from).sort().slice(-1)[0]
+    // The Article 5 row carries the oldest in-force prohibition, because that is the
+    // earliest date on which this system was already prohibited; a later practice does
+    // not move that date. Each practice keeps its own date in the row's reason and any
+    // practice not yet in force is listed separately.
+    const prohibitedFrom = prohibited.length ? prohibited.map((p) => PROHIBITED[p].from).sort()[0]
       : declared.length ? declared.map((p) => PROHIBITED[p].from).sort()[0] : DATES.chapter1and2;
     const prohibitedBasis = prohibitedFrom > DATES.chapter1and2 ? BASIS.newProhibitions : BASIS.chapter1and2;
 
@@ -198,7 +202,7 @@ const CORE = (() => {
       if (o.tier === 'prohibited') {
         applies = prohibited.length > 0;
         why = applies
-          ? 'The declared practices are prohibited: ' + prohibited.map((p) => PROHIBITED[p].text).join('; ') + '.'
+          ? 'The declared practices are prohibited: ' + prohibited.map((p) => PROHIBITED[p].text + ' (from ' + PROHIBITED[p].from + ')').join('; ') + '.'
             + (pendingProhibited.length ? ' Not yet prohibited at this date: ' + pendingProhibited.map((p) => PROHIBITED[p].text + ', from ' + PROHIBITED[p].from).join('; ') + '.' : '')
           : pendingProhibited.length
             ? 'Declared, but not prohibited at this date: ' + pendingProhibited.map((p) => PROHIBITED[p].text + ', from ' + PROHIBITED[p].from).join('; ') + '.'
@@ -211,8 +215,11 @@ const CORE = (() => {
       else if (o.tier === 'deployer_any') { applies = role === 'deployer'; why = role === 'deployer' ? 'A deployer has its own duties under Article 26.' : 'Applies to deployers.'; }
       else if (o.tier === 'any') { applies = true; why = 'Applies to anyone operating an AI system in the EU.'; }
       const met = applies ? !!a[o.field] : null;
+      const detail = o.tier === 'prohibited' && applies
+        ? prohibited.map((p) => PROHIBITED[p].text + ' — ' + PROHIBITED[p].from).join('; ')
+        : '';
       const appliesFrom = o.tier === 'prohibited' ? prohibitedFrom : o.from === 'highrisk' ? highRiskFrom : o.from;
-      return { ...o, applies, why, met, appliesFrom,
+      return { ...o, applies, why, met, detail, appliesFrom,
         dateBasis: o.tier === 'prohibited' ? prohibitedBasis : o.from === 'highrisk' ? highRiskBasis : o.basis,
         dateStatus: appliesFrom <= asOf ? 'in force' : 'applies later' };
     });
@@ -281,11 +288,11 @@ const CORE = (() => {
 
     const nowTable = res.inForce.length
       ? '<table><tr><th>Reference</th><th>Obligation</th><th>Applies from</th><th>Evidence in place</th><th>Evidence needed</th></tr>' +
-        res.inForce.map((o) => '<tr><td class="nw">' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td class="nw">' + esc(o.appliesFrom) + '</td><td>' + (o.met ? '<span class="pill ok">yes</span>' : '<span class="pill bad">no</span>') + '</td><td>' + esc(o.evidence) + '</td></tr>').join('') + '</table>'
+        res.inForce.map((o) => '<tr><td class="nw">' + esc(o.ref) + '</td><td>' + esc(o.title) + (o.detail ? '<div class="status">' + esc(o.detail) + '</div>' : '') + '</td><td class="nw">' + esc(o.appliesFrom) + '</td><td>' + (o.met ? '<span class="pill ok">yes</span>' : '<span class="pill bad">no</span>') + '</td><td>' + esc(o.evidence) + '</td></tr>').join('') + '</table>'
       : '<p class="status">No applicable obligation has an application date on or before ' + esc(res.asOf) + '.</p>';
     const laterTable = res.later.length
       ? '<table><tr><th>Reference</th><th>Obligation</th><th>Applies from</th><th>Why that date</th><th>Evidence needed</th></tr>' +
-        res.later.map((o) => '<tr><td class="nw">' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td class="nw">' + esc(o.appliesFrom) + '</td><td>' + esc(o.dateBasis) + '</td><td>' + esc(o.evidence) + '</td></tr>').join('') + '</table>'
+        res.later.map((o) => '<tr><td class="nw">' + esc(o.ref) + '</td><td>' + esc(o.title) + (o.detail ? '<div class="status">' + esc(o.detail) + '</div>' : '') + '</td><td class="nw">' + esc(o.appliesFrom) + '</td><td>' + esc(o.dateBasis) + '</td><td>' + esc(o.evidence) + '</td></tr>').join('') + '</table>'
       : '<p class="status">Every applicable obligation is already in force.</p>';
 
     $('detail').innerHTML = '<h2>Obligations in force as at ' + esc(res.asOf) + '</h2>' + nowTable +
