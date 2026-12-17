@@ -51,6 +51,7 @@ code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;borde
       <button id="tamper">Load tampered example</button>
       <button id="run" class="primary">Verify chain</button>
       <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">HMAC key (optional)<input id="key" type="password" placeholder="shared secret" autocomplete="off" size="16"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Expected head hash (optional)<input id="head" type="text" placeholder="64 hex, recorded last time" autocomplete="off" size="26" spellcheck="false"></label>
       <span id="status" class="status"></span>
     </div>
   </section>
@@ -61,7 +62,7 @@ code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;borde
     <div class="row"><button id="dl">Download report (JSON)</button><button id="copy">Copy report</button><span id="copied" class="status"></span></div>
   </section>
 </main>
-<footer>Runs offline: no network request, no telemetry, no account, no third-party code. Limits: it verifies that the entries you loaded are internally consistent and unedited, and that the chain links in order. It can prove nothing was cut from the end of the log only if you supply the expected head hash; it cannot recover a deleted entry, and it says nothing about whether the agent's action was correct. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<footer>Runs offline: no network request, no telemetry, no account, no third-party code. Limits: it verifies that the entries you loaded are internally consistent and unedited, and that the chain links in order. It can prove nothing was cut from the end of the log only if you paste the head hash you recorded last time into the expected head hash field; it cannot recover a deleted entry, and it says nothing about whether the agent's action was correct. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
 <script id="core">
 const CORE = (() => {
   const meta = { id: '01-audit-trail-verifier', title: 'Cryptographic Audit Trail Verifier', version: '1.0.0',
@@ -236,7 +237,7 @@ const CORE = (() => {
     const text = $('in').value;
     let res;
     try {
-      res = CORE.verify(text, { key: $('key').value || null });
+      res = CORE.verify(text, { key: $('key').value || null, expectedHead: $('head').value.trim() || null });
     } catch (e) {
       $('status').textContent = 'Could not read the log: ' + e.message;
       $('out').hidden = true;
@@ -244,7 +245,7 @@ const CORE = (() => {
       return;
     }
     last = res;
-    $('status').textContent = res.entries + ' entries read';
+    $('status').textContent = res.entries + ' entries read' + ($('head').value.trim() ? ' · checked against the supplied head hash' : '');
     $('out').hidden = false;
     $('verdict').innerHTML = '<span class="pill ' + (res.ok ? 'ok' : 'bad') + '">' + (res.ok ? 'CHAIN VERIFIED' : 'CHAIN BROKEN') + '</span> <strong>' + esc(res.headline) + '</strong>';
     $('summary').innerHTML = '<table><tr><th>Entries</th><th>Critical</th><th>Warnings</th><th>Head hash</th></tr>' +

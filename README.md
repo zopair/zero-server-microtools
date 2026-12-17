@@ -6,7 +6,7 @@
 
 ## Status
 
-- **Phase 1, batch 1 (tools 01-10): built, tested and verified locally.** 99 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
+- **Phase 1, batch 1 (tools 01-10): built, tested and verified locally.** 112 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
 - **Tools 11-100: planned.** Each has a per-project plan in `PLAN.md` with its problem, input, output, deterministic scope, limits, effort and batch.
 - **Published where:** this repository is the source. Standalone downloads are packaged with `npm run package` and listed one per tool, at the single price of $100, with no discount codes.
 
@@ -162,7 +162,7 @@ A tool is finished only when all of these hold: it runs offline from `file://`; 
 
 - `npm test` runs the unit suite (`node --test`) and `scripts/verify.mjs`, which enforces the architecture rules: no network calls, no external assets, the size budget, the required README sections and a matching `CORE.meta.id`.
 - `node scripts/render-check.mjs` opens each tool in headless Chrome at `#selftest`. The page loads its own example, runs it, and writes the result to `<body data-selftest>`. A tool that renders but produces no result fails.
-- The CI workflow in `.github/workflows/ci.yml` runs both on a single Node 20 job with a 10-minute timeout. It is committed so the repository is conventional; the proof of record for each batch is the local run, because GitHub Actions billing on this account is currently stopped.
+- The CI workflow in `.github/workflows/ci.yml` runs both steps on a single Node 20 job with a 10-minute timeout: `npm test`, then the rendered check in headless Chrome. It runs on every push to `main`, on every pull request, and on demand through `workflow_dispatch`; a concurrency group cancels a superseded run on the same ref.
 
 ## Limits that are stated, not hidden
 
@@ -170,4 +170,10 @@ Most of the 100 fit the zero-server shape exactly. Seven depend on a live data f
 
 ## Licence
 
-Proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved. No use, copying, modification, sublicensing or distribution without a written licence. Commercial and evaluation licences are available by written agreement only; see `LICENSING.md`. Third-party components keep their own terms; see `NOTICE`.
+Proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved. No use, copying, modification, sublicensing or distribution without a written licence.
+
+- **Individual use** — buy the standalone download for a tool and use that one file yourself, for your own evaluation and internal work, with the copyright notice kept in place. No agreement needed.
+- **Commercial use** — an organisation using a tool in its operations or inside something it delivers needs a written commercial licence.
+- **Redistribution** — reselling, republishing, bundling or hosting the file for others needs a written licence that grants it. Buying a download does not.
+
+The one published price is **$100 per tool** for the standalone download, with no discount codes; `PLAN.md` section 6 and `LICENSING.md` state the same price. Fees for commercial and evaluation licences are not published and are set only in a signed agreement. Third-party components keep their own terms; see `NOTICE`.
