@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Regex &amp; Log Noise Filter Builder — zero-server micro-tools 17</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+input.wide{width:100%}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.5 ui-monospace,monospace;margin:0 0 10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 17</div>
+  <h1>Regex &amp; Log Noise Filter Builder</h1>
+  <p class="lede">Paste a log, mark the lines you care about, and get a regex that keeps them without dragging in the noise. Or paste a pattern and see exactly which lines it keeps, which it drops, and how many false positives it would cost you.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="log">Log sample — one line per line, numbered on the right</label>
+    <textarea id="log" spellcheck="false" style="min-height:240px"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <span id="status" class="status"></span>
+    </div>
+    <h2>Build a pattern from the lines you want to keep</h2>
+    <div class="row">
+      <label style="margin:0;font-weight:400;color:var(--muted)">Line numbers</label>
+      <input id="keep" class="wide" style="max-width:340px" placeholder="e.g. 3, 4, 9" spellcheck="false">
+      <button id="build" class="primary">Build pattern</button>
+    </div>
+    <h2>Or test a pattern you already have</h2>
+    <div class="row">
+      <label style="margin:0;font-weight:400;color:var(--muted)">/</label>
+      <input id="pattern" class="wide" placeholder="ERROR|timeout" spellcheck="false">
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:6px;align-items:center"><input id="ignoreCase" type="checkbox" checked style="width:auto"> ignore case</label>
+      <button id="test">Test pattern</button>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="patternOut"></div>
+    <div id="kept"></div>
+    <div id="noise"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button><button id="dlkeep">Download kept lines</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no upload, no log shipped anywhere. The log never leaves this page. Limits: it is a regular-expression helper, not a log parser. It does not understand your format, it cannot infer a field structure, and a pattern that fits this sample may over- or under-match on a different day. Very large samples run in the page and will slow the browser down past a few hundred thousand lines. Always test a generated pattern against a sample you did not train it on. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '17-log-filter-builder', title: 'Regex & Log Noise Filter Builder', version: '1.0.0',
+    summary: 'Builds a regex from the log lines you want to keep, or tests an existing one, with match counts, false positives and a noise profile.' };
+
+  const TOKENS = [
+    [/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?/g, '\u0001ISO\u0001', '\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?'],
+    [/\b\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\b/g, '\u0001TIME\u0001', '\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?'],
+    [/\b\d{4}-\d{2}-\d{2}\b/g, '\u0001DATE\u0001', '\\d{4}-\\d{2}-\\d{2}'],
+    [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '\u0001UUID\u0001', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'],
+    [/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, '\u0001IP\u0001', '\\d{1,3}(?:\\.\\d{1,3}){3}'],
+    [/\b0x[0-9a-f]+\b/gi, '\u0001HEX\u0001', '0x[0-9a-f]+'],
+    [/\b[0-9a-f]{16,}\b/gi, '\u0001HEX\u0001', '[0-9a-f]{16,}'],
+    [/\b\d+(?:\.\d+)?\b/g, '\u0001NUM\u0001', '\\d+(?:\\.\\d+)?'],
+  ];
+  const MARK = '\u0001';
+
+  function template(line) {
+    let out = String(line);
+    for (const [re, placeholder] of TOKENS) out = out.replace(re, placeholder);
+    return out;
+  }
+
+  function tokensOf(templateLine) {
+    // Split into literal text and placeholder tokens, keeping order.
+    const parts = [];
+    const re = /\u0001([A-Z]+)\u0001/g;
+    let last = 0, m;
+    while ((m = re.exec(templateLine)) !== null) {
+      if (m.index > last) parts.push({ literal: templateLine.slice(last, m.index) });
+      parts.push({ token: m[1] });
+      last = m.index + m[0].length;
+    }
+    if (last < templateLine.length) parts.push({ literal: templateLine.slice(last) });
+    return parts;
+  }
+
+  const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tokenRe = (name) => {
+    const found = TOKENS.find(([, ph]) => ph === MARK + name + MARK);
+    return found ? found[2] : '.+';
+  };
+
+  function patternFromTemplate(tpl) {
+    const parts = tokensOf(tpl);
+    let out = '';
+    for (const p of parts) {
+      if (p.literal !== undefined) out += escapeRe(p.literal).replace(/\s+/g, '\\s+');
+      else out += tokenRe(p.token);
+    }
+    return out.trim();
+  }
+
+  function lines(text) {
+    if (typeof text !== 'string' || text.trim() === '') throw new Error('Paste some log lines first.');
+    return text.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim() !== '');
+  }
+
+  function parseIndexes(spec, total) {
+    const out = [];
+    for (const piece of String(spec).split(/[,\s]+/).filter(Boolean)) {
+      const m = piece.match(/^(\d+)(?:-(\d+))?$/);
+      if (!m) throw new Error('"' + piece + '" is not a line number. Use 3, 4, 9 or 3-6.');
+      const from = Number(m[1]);
+      const to = m[2] ? Number(m[2]) : from;
+      if (from < 1 || to < from || to > total) throw new Error('Line ' + (to > total ? to : from) + ' is outside the sample, which has ' + total + ' line(s).');
+      for (let i = from; i <= to; i++) out.push(i - 1);
+    }
+    if (out.length === 0) throw new Error('Give at least one line number to keep.');
+    return Array.from(new Set(out)).sort((a, b) => a - b);
+  }
+
+  function buildPattern(text, keepSpec) {
+    const all = lines(text);
+    const keep = parseIndexes(keepSpec, all.length);
+    const keepSet = new Set(keep);
+    const templates = new Map();
+    for (const i of keep) {
+      const t = template(all[i]);
+      if (!templates.has(t)) templates.set(t, []);
+      templates.get(t).push(i);
+    }
+    const parts = Array.from(templates.keys()).map(patternFromTemplate).filter(Boolean);
+    const pattern = parts.length === 1 ? parts[0] : '(?:' + parts.join('|') + ')';
+    const tested = testPattern(all.join('\n'), pattern, { ignoreCase: false });
+    const matchedKeep = keep.filter((i) => tested.matchedIndexes.has(i)).length;
+    const falsePositives = tested.matchedIndexes.size - matchedKeep;
+    return {
+      pattern, templateCount: templates.size, keepCount: keep.length,
+      coverage: Math.round((matchedKeep / keep.length) * 100),
+      falsePositives, matched: tested.matchedIndexes.size, total: all.length,
+      kept: tested.kept, dropped: tested.dropped,
+      verdict: falsePositives === 0
+        ? 'The pattern keeps all ' + keep.length + ' line(s) you marked and nothing else in this sample.'
+        : 'The pattern keeps all ' + keep.length + ' line(s) you marked plus ' + falsePositives + ' more from this sample. Tighten it by keeping fewer, more similar lines.',
+    };
+  }
+
+  function testPattern(text, pattern, opts = {}) {
+    const all = Array.isArray(text) ? text : lines(text);
+    const source = String(pattern || '').trim();
+    if (source === '') throw new Error('Give a pattern to test.');
+    let re;
+    try { re = new RegExp(source, opts.ignoreCase === false ? '' : 'i'); }
+    catch (e) { throw new Error('That pattern is not valid: ' + e.message); }
+    const matchedIndexes = new Set();
+    const kept = [], dropped = [];
+    all.forEach((line, i) => {
+      if (re.test(line)) { matchedIndexes.add(i); kept.push(line); } else dropped.push(line);
+    });
+    const groups = new Map();
+    for (const line of all) {
+      const t = template(line);
+      groups.set(t, (groups.get(t) || 0) + 1);
+    }
+    const noise = Array.from(groups.entries())
+      .map(([t, count]) => ({ template: t.replace(/\u0001([A-Z]+)\u0001/g, '<$1>'), count, share: Math.round((count / all.length) * 100) }))
+      .sort((a, b) => b.count - a.count);
+    return {
+      pattern: source, kept, dropped, matchedIndexes,
+      matched: matchedIndexes.size, total: all.length,
+      coverage: Math.round((matchedIndexes.size / all.length) * 100),
+      noise: noise.slice(0, 12),
+      verdict: matchedIndexes.size === 0
+        ? 'The pattern matches none of the ' + all.length + ' line(s). Check the spelling or the case flag.'
+        : 'The pattern keeps ' + matchedIndexes.size + ' of ' + all.length + ' line(s), ' + Math.round((matchedIndexes.size / all.length) * 100) + '% of the sample.',
+    };
+  }
+
+  const SAMPLE = [
+    '2026-12-17T09:14:02.113Z INFO  api request id=3f2b9c1a-7d4e-4a11-9c2e-8f1a2b3c4d5e path=/v1/orders status=200 ms=41',
+    '2026-12-17T09:14:02.240Z INFO  api request id=6a1c2d3e-4f50-4a61-8b72-9c8d7e6f5a4b path=/v1/orders status=200 ms=38',
+    '2026-12-17T09:14:03.001Z ERROR api request id=9b8a7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d path=/v1/orders status=500 ms=1204 error=upstream timeout after 1200ms',
+    '2026-12-17T09:14:03.114Z WARN  api retry id=9b8a7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d attempt=1 backoff=200ms',
+    '2026-12-17T09:14:03.420Z ERROR api request id=9b8a7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d path=/v1/orders status=500 ms=1420 error=upstream timeout after 1400ms',
+    '2026-12-17T09:14:04.002Z INFO  api request id=1f2e3d4c-5b6a-4978-8c7d-6e5f4a3b2c1d path=/v1/health status=200 ms=2',
+    '2026-12-17T09:14:04.100Z INFO  api request id=2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d path=/v1/health status=200 ms=3',
+    '2026-12-17T09:14:04.201Z INFO  worker tick id=3b4c5d6e-7f8a-4b9c-8d1e-2f3a4b5c6d7e queue=email depth=0',
+    '2026-12-17T09:14:05.500Z ERROR db pool exhausted id=4c5d6e7f-8a9b-4cad-9e2f-3a4b5c6d7e8f host=10.2.3.44 conns=50 max=50',
+    '2026-12-17T09:14:06.000Z INFO  api request id=5d6e7f8a-9b0c-4dae-8f3a-4b5c6d7e8f9a path=/v1/orders status=200 ms=44',
+  ].join('\n');
+
+  return { meta, template, patternFromTemplate, buildPattern, testPattern, parseIndexes, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function show(res, mode) {
+    last = res;
+    $('out').hidden = false;
+    $('patternOut').innerHTML = '<h2>Pattern</h2><pre>' + esc(res.pattern) + '</pre>';
+    const cls = res.matched === 0 ? 'bad' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.matched + ' of ' + res.total + ' KEPT · ' + res.coverage + '%</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Mode</th><th>Kept</th><th>Dropped</th><th>Coverage</th>' + (mode === 'build' ? '<th>False positives</th><th>Templates used</th>' : '') + '</tr>'
+      + '<tr><td>' + mode + '</td><td>' + res.matched + '</td><td>' + res.dropped.length + '</td><td>' + res.coverage + '%</td>'
+      + (mode === 'build' ? '<td>' + res.falsePositives + '</td><td>' + res.templateCount + '</td>' : '') + '</tr></table>';
+    $('kept').innerHTML = '<h2>Kept lines</h2><pre>' + (res.kept.slice(0, 60).map(esc).join('\n') || '(none)') + (res.kept.length > 60 ? '\n… ' + (res.kept.length - 60) + ' more' : '') + '</pre>';
+    $('noise').innerHTML = res.noise ? '<h2>Noise profile — the sample by template</h2><table><tr><th>Count</th><th>Share</th><th>Template</th></tr>'
+      + res.noise.map((n) => '<tr><td>' + n.count + '</td><td>' + n.share + '%</td><td>' + esc(n.template) + '</td></tr>').join('') + '</table>' : '';
+    publish({ ok: res.matched > 0, verdict: res.matched > 0 ? 'kept' : 'empty', summary: res.matched + ' of ' + res.total + ' lines kept (' + res.coverage + '%)' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  function guard(fn) {
+    try { return fn(); }
+    catch (e) {
+      $('status').textContent = 'Check the input: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return null;
+    }
+  }
+
+  $('sample').onclick = () => { $('log').value = CORE.SAMPLE; $('keep').value = '3, 5, 9'; $('pattern').value = 'ERROR'; $('status').textContent = ''; };
+  $('build').onclick = () => { const r = guard(() => CORE.buildPattern($('log').value, $('keep').value)); if (r) { $('pattern').value = r.pattern; $('status').textContent = r.keepCount + ' line(s) marked'; show(r, 'build'); } };
+  $('test').onclick = () => { const r = guard(() => CORE.testPattern($('log').value, $('pattern').value, { ignoreCase: $('ignoreCase').checked })); if (r) { $('status').textContent = 'tested'; show(r, 'test'); } };
+  $('dl').onclick = () => { if (last) download('log-filter.json', JSON.stringify({ tool: CORE.meta.id, pattern: last.pattern, matched: last.matched, total: last.total, noise: last.noise || null }, null, 2), 'application/json'); };
+  $('dlkeep').onclick = () => { if (last) download('kept.log', last.kept.join('\n') + '\n'); };
+  $('sample').onclick();
+  if (location.hash === '#selftest') { $('build').onclick(); }
+})();
+</script>
+</body>
+</html>
