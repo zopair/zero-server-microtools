@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Offboarding Access Revocation Checklist Generator — zero-server micro-tools 26</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:140px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.grid label{font-weight:400;color:var(--muted);font-size:13px}
+.grid input{width:100%;margin-top:5px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.5 ui-monospace,monospace;margin:0 0 10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 26</div>
+  <h1>Offboarding Access Revocation Checklist Generator</h1>
+  <p class="lede">Give it a last working day and the systems the person could reach. It writes the revocation checklist with the order, the owner, the deadline and the evidence to capture, so the leaver's access is closed by a list rather than by memory.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="grid">
+      <label>Person<input id="who" type="text" value="A. Example"></label>
+      <label>Role<input id="role" type="text" value="Finance analyst"></label>
+      <label>Last working day<input id="day" type="date" style="width:100%"></label>
+      <label>Type<input id="kind" type="text" value="employee (or contractor)"></label>
+    </div>
+    <label for="systems" style="margin-top:14px">Systems they can reach — ids separated by commas</label>
+    <textarea id="systems" spellcheck="false" style="min-height:90px"></textarea>
+    <div class="row">
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center"><input id="priv" type="checkbox" style="width:auto"> privileged access</label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center"><input id="contractor" type="checkbox" style="width:auto"> contractor</label>
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Build the checklist</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" id="catalog" style="margin:10px 0 0"></p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="tasks"></div>
+    <div id="doc"></div>
+    <div class="row"><button id="dl">Download checklist (Markdown)</button><button id="dlcsv">Download checklist (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no directory connection, no account. It cannot revoke anything: this is the checklist and the evidence sheet, not the revocation. Limits: deadlines are calendar arithmetic on the last working day you give it, and the per-system timing is a stated default, not your policy. The catalogue is sixteen common systems; anything outside it is reported as unrecognised rather than guessed. Whether a system holds data that must be transferred first is a judgement the checklist asks for, not one it makes. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '26-offboarding-checklist', title: 'Offboarding Access Revocation Checklist Generator', version: '1.0.0',
+    summary: 'Turns a last working day and a list of systems into a dated, ordered revocation checklist with owners and evidence.' };
+
+  const DAY = 86400000;
+  // when: before (before the last day), on (last day), d1 (within 24h), d7 (within 7 days)
+  const CATALOG = [
+    { id: 'sso', label: 'Identity provider / SSO', owner: 'IT', when: 'on', risk: 'critical', evidence: 'Account disabled screenshot with timestamp' },
+    { id: 'email', label: 'Email and calendar', owner: 'IT', when: 'on', risk: 'critical', evidence: 'Mailbox disabled, auto-reply set, delegate removed' },
+    { id: 'vpn', label: 'VPN and remote access', owner: 'IT', when: 'on', risk: 'critical', evidence: 'Certificate revoked, VPN session list empty' },
+    { id: 'aws', label: 'Cloud console (AWS/GCP/Azure)', owner: 'Security', when: 'before', risk: 'critical', evidence: 'IAM user deleted, access keys listed as inactive' },
+    { id: 'github', label: 'Source control (GitHub/GitLab)', owner: 'IT', when: 'on', risk: 'high', evidence: 'Membership removed, tokens revoked, SSH keys deleted' },
+    { id: 'ci', label: 'CI/CD secrets and runners', owner: 'Security', when: 'on', risk: 'critical', evidence: 'Personal tokens revoked, runner tokens rotated' },
+    { id: 'db', label: 'Production database access', owner: 'Security', when: 'before', risk: 'critical', evidence: 'Role dropped, session terminated, query log reviewed' },
+    { id: 'crm', label: 'CRM', owner: 'Manager', when: 'on', risk: 'high', evidence: 'Licence removed, records reassigned to a named owner' },
+    { id: 'slack', label: 'Chat (Slack/Teams)', owner: 'IT', when: 'on', risk: 'medium', evidence: 'Account deactivated, DMs exported if policy requires' },
+    { id: 'finance', label: 'Finance and billing systems', owner: 'Finance', when: 'before', risk: 'critical', evidence: 'Approval rights removed, payment-approval group membership removed' },
+    { id: 'hris', label: 'HR system', owner: 'HR', when: 'on', risk: 'high', evidence: 'Account closed, records retained per policy' },
+    { id: 'pwdmgr', label: 'Password manager / vault', owner: 'Security', when: 'on', risk: 'critical', evidence: 'Vault access removed, shared secrets rotated' },
+    { id: 'badge', label: 'Physical badge and building access', owner: 'Facilities', when: 'on', risk: 'high', evidence: 'Badge deactivated, badge returned, log noted' },
+    { id: 'laptop', label: 'Laptop and devices', owner: 'IT', when: 'on', risk: 'high', evidence: 'Device returned, remote wipe confirmed, disk encrypted check' },
+    { id: 'saas', label: 'Other SaaS with company data', owner: 'Manager', when: 'd1', risk: 'medium', evidence: 'Seat removed, data export taken, sharing links revoked' },
+    { id: 'forwarding', label: 'Email forwarding and delegation', owner: 'IT', when: 'on', risk: 'high', evidence: 'Forwarding rules listed and removed, delegation audited' },
+  ];
+
+  const fmt = (t) => new Date(t).toISOString().slice(0, 10);
+  function parseDate(s) {
+    const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    const d = new Date(t);
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+  }
+  const OFFSET = { before: -1, on: 0, d1: 1, d7: 7 };
+  const RISK_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+  function build(input = {}) {
+    const who = String(input.who == null ? '' : input.who).trim();
+    if (who === '') throw new Error('Name the person leaving: a checklist with no name gets forwarded to nobody.');
+    const day = parseDate(input.lastDay);
+    if (day === null) throw new Error('The last working day must be written as YYYY-MM-DD.');
+    const raw = String(input.systems == null ? '' : input.systems);
+    const requested = raw.split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (requested.length === 0) throw new Error('List at least one system the person can reach.');
+    const privileged = !!input.privileged;
+    const contractor = !!input.contractor;
+
+    const known = new Set(CATALOG.map((c) => c.id));
+    const unknown = requested.filter((s) => !known.has(s));
+    const selected = CATALOG.filter((c) => requested.includes(c.id));
+    if (selected.length === 0) throw new Error('None of those system ids is in the catalogue: check the list under the input.');
+
+    const tasks = selected.map((c) => {
+      let when = c.when;
+      if (privileged && c.risk === 'critical') when = 'before';
+      const deadline = day + OFFSET[when] * DAY;
+      return {
+        system: c.id, label: c.label, owner: c.owner, risk: c.risk, when,
+        deadline: fmt(deadline), evidence: c.evidence,
+        order: RISK_ORDER[c.risk] + (when === 'before' ? -0.5 : 0),
+      };
+    });
+
+    const universal = [
+      { system: 'universal', label: 'Revoke MFA devices and recovery codes', owner: 'IT', risk: 'critical', when: 'on', deadline: fmt(day), evidence: 'MFA factors removed, recovery codes invalidated' },
+      { system: 'universal', label: 'Remove from every distribution group and shared drive', owner: 'IT', risk: 'high', when: 'on', deadline: fmt(day), evidence: 'Group membership export before and after' },
+      { system: 'universal', label: 'Transfer ownership of documents, mailboxes and queues', owner: 'Manager', risk: 'high', when: 'before', deadline: fmt(day - DAY), evidence: 'Named successor recorded, handover note filed' },
+      { system: 'universal', label: 'Confirm the leaver cannot sign in from any device', owner: 'IT', risk: 'critical', when: 'd1', deadline: fmt(day + DAY), evidence: 'Sign-in log shows no successful attempt after the last day' },
+    ];
+    if (contractor) universal.push({ system: 'universal', label: 'End the contract record and confirm no renewal is scheduled', owner: 'Manager', risk: 'medium', when: 'd7', deadline: fmt(day + 7 * DAY), evidence: 'Contract end date in the vendor record' });
+
+    const all = tasks.concat(universal).sort((a, b) => a.order - b.order || a.deadline.localeCompare(b.deadline) || a.label.localeCompare(b.label));
+    all.forEach((t, i) => { t.step = i + 1; });
+
+    const counts = { critical: 0, high: 0, medium: 0 };
+    for (const t of all) counts[t.risk]++;
+    const before = all.filter((t) => t.when === 'before').length;
+    const byOwner = {};
+    for (const t of all) { byOwner[t.owner] = byOwner[t.owner] || { owner: t.owner, tasks: 0 }; byOwner[t.owner].tasks++; }
+
+    const md = ['# Offboarding checklist: ' + who, '',
+      '- Last working day: ' + fmt(day), '- Role: ' + (String(input.role || '').trim() || 'not stated'),
+      '- Privileged access: ' + (privileged ? 'yes' : 'no'), '- Contractor: ' + (contractor ? 'yes' : 'no'),
+      '- Systems in scope: ' + selected.map((c) => c.id).join(', '), '', '## Revocation tasks', '',
+      '| # | Task | System | Owner | Due | Risk | Evidence to capture |', '|---|---|---|---|---|---|---|'];
+    for (const t of all) md.push('| ' + t.step + ' | ' + t.label + ' | ' + t.system + ' | ' + t.owner + ' | ' + t.deadline + ' | ' + t.risk + ' | ' + t.evidence + ' |');
+    md.push('', '## Sign-off', '', 'Every row needs the evidence named above, filed where the next audit can find it. A checklist without evidence is a claim.');
+
+    const verdict = all.length + ' task(s): ' + counts.critical + ' critical, ' + counts.high + ' high, ' + counts.medium + ' medium. '
+      + before + ' must be done before the last working day (' + fmt(day) + '), and the sign-in check is due by ' + fmt(day + DAY) + '. '
+      + (unknown.length ? 'Unrecognised ids ignored: ' + unknown.join(', ') + '.' : 'Every requested system was recognised.');
+
+    return { who, lastDay: fmt(day), role: String(input.role || '').trim() || null, privileged, contractor, tasks: all, counts, before,
+      byOwner: Object.values(byOwner).sort((a, b) => b.tasks - a.tasks), unknown, systems: selected.map((c) => c.id),
+      markdown: md.join('\n') + '\n', verdict, catalogue: CATALOG.length };
+  }
+
+  const SAMPLE = { who: 'A. Example', role: 'Finance analyst', lastDay: '2026-12-31', privileged: true, contractor: false,
+    systems: 'sso,email,vpn,aws,finance,crm,slack,pwdmgr,badge,laptop' };
+
+  return { meta, CATALOG, build, parseDate, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try {
+      res = CORE.build({ who: $('who').value, role: $('role').value, lastDay: $('day').value, systems: $('systems').value,
+        privileged: $('priv').checked, contractor: $('contractor').checked });
+    } catch (e) {
+      $('status').textContent = 'Check the input: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.tasks.length + ' task(s) for ' + res.lastDay;
+    const cls = res.counts.critical ? 'bad' : 'warn';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.counts.critical + ' CRITICAL · ' + res.tasks.length + ' TASKS</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Critical</th><th>High</th><th>Medium</th><th>Before the last day</th><th>Systems</th><th>Unrecognised</th></tr>'
+      + '<tr><td>' + res.counts.critical + '</td><td>' + res.counts.high + '</td><td>' + res.counts.medium + '</td><td>' + res.before
+      + '</td><td>' + res.systems.length + '</td><td>' + res.unknown.length + '</td></tr></table>';
+    $('tasks').innerHTML = '<h2>Revocation order</h2><table><tr><th>#</th><th>Task</th><th>System</th><th>Owner</th><th>Due</th><th>Risk</th><th>Evidence</th></tr>'
+      + res.tasks.map((t) => '<tr><td>' + t.step + '</td><td>' + esc(t.label) + '</td><td>' + esc(t.system) + '</td><td>' + esc(t.owner) + '</td><td>'
+        + t.deadline + '</td><td><span class="pill ' + (t.risk === 'critical' ? 'bad' : t.risk === 'high' ? 'warn' : 'ok') + '">' + t.risk.toUpperCase()
+        + '</span></td><td>' + esc(t.evidence) + '</td></tr>').join('') + '</table>';
+    $('doc').innerHTML = '<h2>Checklist document</h2><pre>' + esc(res.markdown) + '</pre>';
+    publish({ ok: true, verdict: res.counts.critical ? 'critical' : 'ok', summary: res.tasks.length + ' tasks, ' + res.counts.critical + ' critical' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => {
+    const s = CORE.SAMPLE;
+    $('who').value = s.who; $('role').value = s.role; $('day').value = s.lastDay; $('systems').value = s.systems;
+    $('priv').checked = s.privileged; $('contractor').checked = s.contractor; $('status').textContent = '';
+  };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('offboarding-checklist.md', last.markdown, 'text/markdown'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['step', 'task', 'system', 'owner', 'due', 'risk', 'evidence']]
+      .concat(last.tasks.map((t) => [t.step, t.label, t.system, t.owner, t.deadline, t.risk, t.evidence]));
+    download('offboarding-checklist.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  $('catalog').textContent = 'Catalogue ids: ' + CORE.CATALOG.map((c) => c.id).join(', ');
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>CRM Data Hygiene &amp; Deduplication Utility — zero-server micro-tools 30</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:230px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+h3{font-size:14px;margin:18px 0 6px}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+.note{color:var(--muted);font-size:12.5px;margin:6px 0 0}
+.kv{display:flex;gap:22px;flex-wrap:wrap;font:12.5px ui-monospace,monospace;color:var(--muted)}
+.kv b{color:var(--fg)}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 30</div>
+  <h1>CRM Data Hygiene &amp; Deduplication Utility</h1>
+  <p class="lede">Paste a contact or company export. Get the duplicate clusters with the reason each one was formed, a survivor and a merged record per cluster, the records that need fixing, and a hygiene score you can compare month to month.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="csv">CSV export</label>
+    <textarea id="csv" spellcheck="false" placeholder="Name,Company,Email,Phone"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Find duplicates</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="note">Columns are matched by header name: name, company, email, phone. Similarity is text-based, so every cluster is a suggestion to review, never an automatic merge.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="clusters"></div>
+    <div id="records"></div>
+    <div class="row">
+      <button id="dl-json">Download report (JSON)</button>
+      <button id="dl-csv">Download merge queue (CSV)</button>
+    </div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no CRM connection. Limits: matching is text normalisation and similarity, so two different people can share a switchboard number and one company can appear under two names it really uses. It never merges anything: it produces a review queue. A cluster is a suggestion, and a merged record is a proposal, not a decision. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '30-crm-dedupe', title: 'CRM Data Hygiene & Deduplication Utility', version: '1.0.0',
+    summary: 'Normalises, scores and clusters contact or company CSV rows, with a merge suggestion per cluster and a hygiene score.' };
+
+  const SAMPLE_CSV = `Name,Company,Email,Phone
+Sara Nabil,Acme Corp,sara.nabil@acme.test,+20 100 123 4567
+Sara Nabil,ACME Corporation,Sara.Nabil@Acme.test,0100 123 4567
+Sara Nabeel,Acme Corp,,0020-100-123-4567
+Omar Fouad,Nile Logistics,omar@nilelog.test,+20 111 222 3333
+Omar Fouad,Nile Logistics Inc,o.fouad@nilelog.test,
+Hana Sami,Delta Foods,hana@deltafoods.test,
+Hana Sami,Delta Foods,hana@deltafoods.test,
+Youssef Adel,Cairo Retail,youssef@cairoretail.test,+20 122 555 6666
+Mona Kamal,,mona.kamal@gmail.com,
+Mona Kamal,Mona Kamal Consulting,mona.kamal@gmail.com,+20 128 777 8888
+Karim Said,Cairo Retail,not-an-email,+20 122 555 6667
+Karim Said,Cairo Retail,karim@cairoretail.test,
+Layla Hassan,Delta Foods,,
+Ahmed Zaki,Nile Logistics,ahmed@nilelog.test,+20 111 222 3334
+Nour Ibrahim,Delta Foods,nour@deltafoods.test,+20 100 999 8888
+Tarek Mostafa,Cairo Retail,tarek@cairoretail.test,+20 122 444 5555`;
+
+  const COMPANY_SUFFIX = /\b(inc|incorporated|llc|ltd|limited|corp|corporation|co|company|gmbh|ag|sa|sas|srl|bv|nv|plc|pty|oy|ab|kg|spa|lda|sarl|pte|jsc|llp)\b/g;
+  const CONSUMER_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com', 'proton.me', 'protonmail.com', 'yandex.com', 'mail.ru', 'aol.com']);
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], field = '', quote = false;
+    const s = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (quote) {
+        if (c === '"') { if (s[i + 1] === '"') { field += '"'; i++; } else quote = false; }
+        else field += c;
+      } else if (c === '"') quote = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else field += c;
+    }
+    if (field !== '' || row.length > 0) { row.push(field); rows.push(row); }
+    return rows.filter((r) => r.some((v) => String(v).trim() !== ''));
+  }
+
+  const COLUMN_ALIASES = {
+    name: ['name', 'full name', 'contact', 'contact name', 'account name', 'person'],
+    company: ['company', 'company name', 'account', 'organization', 'organisation', 'employer', 'business'],
+    email: ['email', 'e-mail', 'email address', 'work email', 'e mail'],
+    phone: ['phone', 'mobile', 'phone number', 'tel', 'telephone', 'cell'],
+  };
+
+  function detectColumns(header) {
+    const lower = header.map((h) => String(h).trim().toLowerCase());
+    const found = {};
+    for (const [key, aliases] of Object.entries(COLUMN_ALIASES)) {
+      const idx = lower.findIndex((h) => aliases.includes(h));
+      found[key] = idx > -1 ? idx : -1;
+    }
+    return found;
+  }
+
+  function normaliseText(v) {
+    return String(v == null ? '' : v).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+  }
+  function normaliseCompany(v) {
+    return normaliseText(v).replace(COMPANY_SUFFIX, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function normaliseEmail(v) {
+    const s = String(v == null ? '' : v).trim().toLowerCase();
+    if (!s.includes('@')) return '';
+    let local = s.slice(0, s.lastIndexOf('@'));
+    let domain = s.slice(s.lastIndexOf('@') + 1).replace(/^www\./, '');
+    if (!local || !domain.includes('.')) return '';
+    if (CONSUMER_DOMAINS.has(domain)) local = local.split('+')[0].replace(/\./g, '');
+    return local + '@' + domain;
+  }
+  function emailDomain(v) {
+    const e = normaliseEmail(v);
+    return e ? e.slice(e.lastIndexOf('@') + 1) : '';
+  }
+  function normalisePhone(v) {
+    let d = String(v == null ? '' : v).replace(/\D/g, '');
+    if (d.startsWith('00')) d = d.slice(2);
+    if (d.length < 7) return '';
+    return d.slice(-9);
+  }
+
+  function bigrams(s) {
+    const m = new Map();
+    for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); }
+    return m;
+  }
+  function dice(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const A = bigrams(a), B = bigrams(b);
+    let inter = 0, total = 0;
+    for (const [g, n] of A) { total += n; if (B.has(g)) inter += Math.min(n, B.get(g)); }
+    for (const n of B.values()) total += n;
+    return total === 0 ? 0 : (2 * inter) / total;
+  }
+  function tokenScore(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const A = new Set(a.split(' ').filter(Boolean)), B = new Set(b.split(' ').filter(Boolean));
+    if (A.size === 0 || B.size === 0) return 0;
+    let inter = 0;
+    for (const t of A) if (B.has(t)) inter++;
+    return inter / Math.max(A.size, B.size);
+  }
+  const similarity = (a, b) => Math.max(dice(a, b), tokenScore(a, b));
+
+  function analyse(csvText, opts = {}) {
+    const rows = parseCsv(csvText);
+    if (rows.length < 2) throw new Error('Paste a CSV with a header row and at least one record.');
+    const header = rows[0];
+    const cols = detectColumns(header);
+    if (cols.name < 0 && cols.company < 0 && cols.email < 0 && cols.phone < 0) {
+      throw new Error('No name, company, email or phone column found in the header.');
+    }
+    const nameSim = Number.isFinite(Number(opts.nameSim)) ? Number(opts.nameSim) : 0.9;
+    const companySim = Number.isFinite(Number(opts.companySim)) ? Number(opts.companySim) : 0.85;
+    const get = (r, i) => (i > -1 ? String(r[i] == null ? '' : r[i]).trim() : '');
+
+    const records = rows.slice(1).map((r, i) => {
+      const name = get(r, cols.name), company = get(r, cols.company), email = get(r, cols.email), phone = get(r, cols.phone);
+      return {
+        row: i + 2, name, company, email, phone,
+        nName: normaliseText(name), nCompany: normaliseCompany(company), nEmail: normaliseEmail(email), nPhone: normalisePhone(phone),
+        domain: emailDomain(email), issues: [],
+      };
+    });
+
+    for (const rec of records) {
+      if (!rec.name) rec.issues.push({ code: 'missing_name', severity: 'medium', why: 'No name: the record cannot be attributed to a person.', fix: 'Fill the name from the source system before importing.' });
+      if (cols.company > -1 && !rec.company) rec.issues.push({ code: 'missing_company', severity: 'medium', why: 'No company: the record cannot be attributed to an account.', fix: 'Fill the company, or mark the contact as individual.' });
+      if (cols.email > -1 && !rec.email) rec.issues.push({ code: 'missing_email', severity: 'medium', why: 'No email address: the contact cannot be reached and cannot be matched on email.', fix: 'Add the address, or archive the record.' });
+      if (rec.email && !rec.nEmail) rec.issues.push({ code: 'invalid_email', severity: 'high', why: 'The email value is not a usable address, so it will bounce and will never match another record.', fix: 'Correct the address or clear the field.' });
+      if (cols.phone > -1 && !rec.phone) rec.issues.push({ code: 'missing_phone', severity: 'low', why: 'No phone number: the second-strongest matching signal is missing.', fix: 'Add it where the source has one.' });
+    }
+
+    const parent = records.map((_, i) => i);
+    const findRoot = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+    const union = (a, b) => { const ra = findRoot(a), rb = findRoot(b); if (ra !== rb) parent[rb] = ra; };
+    const edges = [];
+    const RANK = { email: 3, phone: 3, company_name: 2, domain_name: 2, fuzzy: 1, name_only: 1 };
+
+    for (let i = 0; i < records.length; i++) {
+      for (let j = i + 1; j < records.length; j++) {
+        const a = records[i], b = records[j];
+        let reason = null;
+        if (a.nEmail && a.nEmail === b.nEmail) reason = 'email';
+        else if (a.nPhone && a.nPhone === b.nPhone) reason = 'phone';
+        else if (a.nCompany && a.nCompany === b.nCompany && a.nName && b.nName && similarity(a.nName, b.nName) >= nameSim) reason = 'company_name';
+        else if (a.domain && a.domain === b.domain && !CONSUMER_DOMAINS.has(a.domain) && a.nName && b.nName && similarity(a.nName, b.nName) >= nameSim) reason = 'domain_name';
+        else if (a.nName && b.nName && similarity(a.nName, b.nName) >= 0.94 && a.nCompany && b.nCompany && similarity(a.nCompany, b.nCompany) >= companySim) reason = 'fuzzy';
+        else if (a.nName && a.nName === b.nName && !a.nEmail && !b.nEmail && !a.nPhone && !b.nPhone) reason = 'name_only';
+        if (reason) { union(i, j); edges.push({ a: i, b: j, reason }); }
+      }
+    }
+
+    const groups = new Map();
+    records.forEach((rec, i) => {
+      const root = findRoot(i);
+      if (!groups.has(root)) groups.set(root, []);
+      groups.get(root).push(i);
+    });
+
+    const clusters = [];
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      const reason = edges.filter((e) => members.includes(e.a) && members.includes(e.b)).sort((x, y) => RANK[y.reason] - RANK[x.reason])[0].reason;
+      const confidence = RANK[reason] === 3 ? 'high' : RANK[reason] === 2 ? 'medium' : 'low';
+      const scored = members.map((i) => ({ rec: records[i], issues: records[i].issues.filter((x) => x.severity !== 'low').length }))
+        .sort((x, y) => x.issues - y.issues || x.rec.row - y.rec.row);
+      const survivor = scored[0].rec;
+      const merged = {};
+      for (const field of ['name', 'company', 'email', 'phone']) {
+        const buckets = new Map();
+        for (const m of scored) {
+          const v = m.rec[field];
+          if (!v) continue;
+          if (field === 'email' && !normaliseEmail(v)) continue;
+          const key = field === 'email' ? normaliseEmail(v) : v;
+          if (!buckets.has(key)) buckets.set(key, new Map());
+          const raws = buckets.get(key);
+          raws.set(v, (raws.get(v) || 0) + 1);
+        }
+        if (buckets.size === 0) { merged[field] = ''; continue; }
+        const ranked = [...buckets.values()].map((raws) => {
+          const entries = [...raws.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length);
+          return { total: entries.reduce((n, e) => n + e[1], 0), raw: entries[0][0] };
+        }).sort((a, b) => b.total - a.total || (field === 'name' || field === 'company' ? b.raw.length - a.raw.length : a.raw.length - b.raw.length));
+        merged[field] = ranked[0].raw;
+      }
+      clusters.push({
+        id: 'C' + (clusters.length + 1), reason, confidence,
+        survivorRow: survivor.row,
+        members: scored.map((m) => ({ row: m.rec.row, name: m.rec.name, company: m.rec.company, email: m.rec.email, phone: m.rec.phone, issues: m.issues })),
+        merged,
+      });
+    }
+    clusters.sort((a, b) => b.members.length - a.members.length || a.id.localeCompare(b.id));
+    clusters.forEach((c, i) => { c.id = 'C' + (i + 1); });
+
+    const inCluster = new Set(clusters.flatMap((c) => c.members.map((m) => m.row)));
+    for (const rec of records) {
+      if (inCluster.has(rec.row)) rec.issues.push({ code: 'duplicate', severity: 'high', why: 'The record sits in a duplicate cluster, so counts and reports over it are inflated.', fix: 'Review the cluster, keep the survivor and merge the rest.' });
+    }
+    const clean = records.filter((r) => !r.issues.some((i) => i.severity !== 'low')).length;
+    const score = Math.round((100 * clean) / records.length);
+    const duplicates = records.length - new Set(records.map((_, i) => findRoot(i))).size;
+    const verdict = clusters.length === 0
+      ? 'No duplicate clusters found in ' + records.length + ' records. That is not proof of a clean file: matching only reads the columns it recognised.'
+      : clusters.length + ' duplicate cluster' + (clusters.length === 1 ? '' : 's') + ' covering ' + inCluster.size + ' of ' + records.length + ' records; merging them would remove ' + duplicates + ' row' + (duplicates === 1 ? '' : 's') + '.';
+    const issueCounts = {};
+    for (const rec of records) for (const i of rec.issues) issueCounts[i.code] = (issueCounts[i.code] || 0) + 1;
+
+    return { columns: cols, records, clusters, issueCounts, score, band: score >= 90 ? 'clean' : score >= 70 ? 'review' : 'attention', duplicates, verdict };
+  }
+
+  function toMergeCsv(result) {
+    const lines = ['cluster,reason,confidence,row,keep,name,company,email,phone'];
+    for (const c of result.clusters) {
+      for (const m of c.members) {
+        const cells = [c.id, c.reason, c.confidence, String(m.row), m.row === c.survivorRow ? 'yes' : 'no', m.name, m.company, m.email, m.phone]
+          .map((v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"');
+        lines.push(cells.join(','));
+      }
+    }
+    return lines.join('\n');
+  }
+
+  return { meta, SAMPLE_CSV, parseCsv, detectColumns, analyse, toMergeCsv, normaliseText, normaliseCompany, normaliseEmail, normalisePhone, similarity };
+})();
+</script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const input = $('csv'), status = $('status'), out = $('out');
+  let last = null;
+  const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function render(r) {
+    last = r;
+    const band = r.band === 'attention' ? 'bad' : r.band === 'review' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<p><span class="pill ' + band + '">hygiene ' + r.score + '/100</span> ' + esc(r.verdict) + '</p>';
+    const used = Object.entries(r.columns).filter(([, v]) => v > -1).map(([k]) => k).join(', ') || 'none';
+    const issues = Object.entries(r.issueCounts).sort((a, b) => b[1] - a[1])
+      .map(([code, n]) => '<span>' + esc(code.replace(/_/g, ' ')) + ' <b>' + n + '</b></span>').join('');
+    $('summary').innerHTML = '<div class="kv"><span>records <b>' + r.records.length + '</b></span><span>clusters <b>' + r.clusters.length + '</b></span><span>removable rows <b>' + r.duplicates + '</b></span><span>columns used <b>' + esc(used) + '</b></span></div><div class="kv" style="margin-top:8px">' + issues + '</div>';
+
+    $('clusters').innerHTML = r.clusters.length === 0
+      ? '<h2>Duplicate clusters</h2><p class="note">None found. Matching reads only the columns it recognised, so an empty result is not a clean bill of health.</p>'
+      : '<h2>Duplicate clusters</h2>' + r.clusters.map((c) => {
+        const rows = c.members.map((m) => '<tr><td>' + m.row + '</td><td>' + (m.row === c.survivorRow ? '<span class="pill ok">keep</span>' : '<span class="pill warn">merge</span>') + '</td><td>' + esc(m.name) + '</td><td>' + esc(m.company) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.phone) + '</td></tr>').join('');
+        return '<h3>' + c.id + ' · ' + esc(c.reason.replace(/_/g, ' ')) + ' <span class="pill ' + (c.confidence === 'high' ? 'bad' : c.confidence === 'medium' ? 'warn' : 'ok') + '">' + c.confidence + '</span></h3>' +
+          '<table><thead><tr><th>Row</th><th>Action</th><th>Name</th><th>Company</th><th>Email</th><th>Phone</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+          '<p class="note">Proposed merged record: ' + esc(Object.entries(c.merged).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join(' · ')) + '</p>';
+      }).join('');
+
+    const problem = r.records.filter((rec) => rec.issues.some((i) => i.severity !== 'low'));
+    $('records').innerHTML = '<h2>Records to fix</h2>' + (problem.length === 0
+      ? '<p class="note">No record has a high or medium issue.</p>'
+      : '<table><thead><tr><th>Row</th><th>Name</th><th>Company</th><th>Issues</th></tr></thead><tbody>' + problem.map((rec) => '<tr><td>' + rec.row + '</td><td>' + esc(rec.name) + '</td><td>' + esc(rec.company) + '</td><td>' + rec.issues.filter((i) => i.severity !== 'low').map((i) => '<span class="pill ' + (i.severity === 'high' ? 'bad' : 'warn') + '">' + esc(i.code.replace(/_/g, ' ')) + '</span>').join(' ') + '</td></tr>').join('') + '</tbody></table>');
+    out.hidden = false;
+  }
+
+  function run() {
+    try {
+      const r = CORE.analyse(input.value);
+      render(r);
+      status.textContent = r.records.length + ' records read.';
+    } catch (e) {
+      out.hidden = true;
+      status.textContent = e.message;
+    }
+  }
+
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { input.value = CORE.SAMPLE_CSV; run(); };
+  $('run').onclick = run;
+  $('dl-json').onclick = () => last && download('crm-hygiene-report.json', JSON.stringify(last, null, 2), 'application/json');
+  $('dl-csv').onclick = () => last && download('crm-merge-queue.csv', CORE.toMergeCsv(last), 'text/csv');
+
+  input.value = CORE.SAMPLE_CSV;
+  run();
+  if (location.hash === '#selftest') {
+    const r = last;
+    document.body.dataset.selftest = JSON.stringify({
+      ok: Boolean(r && r.records.length === 16 && r.clusters.length >= 4 && r.clusters.every((c) => c.survivorRow > 0)),
+      verdict: r ? r.verdict : 'no result',
+      summary: r ? 'score ' + r.score + ', ' + r.clusters.length + ' clusters, ' + r.duplicates + ' removable rows' : '',
+    });
+  }
+})();
+</script>
+</body>
+</html>

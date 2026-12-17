@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Vector DB Sizing &amp; Cost Estimator — zero-server micro-tools 27</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:180px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input,select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.grid label{font-weight:400;color:var(--muted);font-size:13px}
+.grid input,.grid select{width:100%;margin-top:5px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 27</div>
+  <h1>Vector DB Sizing &amp; Cost Estimator</h1>
+  <p class="lede">Documents, chunk size, dimensions and precision in; vectors, memory, disk and monthly cost out, with the precision comparison that usually changes the answer by 4x.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="grid">
+      <label>Documents<input id="docs" type="number" min="1" step="1000" value="250000"></label>
+      <label>Chunks per document<input id="chunks" type="number" min="1" step="1" value="6"></label>
+      <label>Dimensions<input id="dims" type="number" min="8" step="8" value="1536"></label>
+      <label>Precision<select id="precision">
+        <option value="f32">f32 — 4 bytes</option>
+        <option value="f16" selected>f16 — 2 bytes</option>
+        <option value="i8">int8 — 1 byte</option>
+        <option value="binary">binary — 1 bit</option>
+      </select></label>
+      <label>Replicas<input id="replicas" type="number" min="1" step="1" value="2"></label>
+      <label>Index overhead factor<input id="overhead" type="number" min="1" step="0.1" value="1.4"></label>
+      <label>Metadata bytes per vector<input id="meta" type="number" min="0" step="32" value="256"></label>
+      <label>Storage price per GB-month ($)<input id="price" type="number" min="0" step="0.05" value="0.12"></label>
+      <label>RAM available per replica (GB)<input id="ram" type="number" min="0" step="8" value="64"></label>
+    </div>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Size it</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">GB here means 10^9 bytes. The overhead factor is yours to defend: real index overhead differs by engine, index type and whether you keep the raw vectors alongside the graph.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="precisionTable"></div>
+    <div id="warnings"></div>
+    <div class="row"><button id="dl">Download estimate (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no pricing feed. Limits: arithmetic on your assumptions. It does not know your engine's real overhead, how much of the index stays in RAM, how much compression your quantisation actually achieves, or what a managed service charges for the same shape. It ignores query load, replication lag, backups and the cost of the embedding model that filled the index in the first place. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '27-vector-db-sizing', title: 'Vector DB Sizing & Cost Estimator', version: '1.0.0',
+    summary: 'Vectors, memory, disk and monthly storage cost from document count, chunking, dimensions and precision, with a precision comparison.' };
+
+  const PRECISION = {
+    f32: { label: 'f32', bytes: 4 }, f16: { label: 'f16', bytes: 2 }, i8: { label: 'int8', bytes: 1 }, binary: { label: 'binary', bytes: 1 / 8 },
+  };
+  const GB = 1e9;
+  const num = (v) => { const s = String(v == null ? '' : v).replace(/[,\s$]/g, ''); if (s === '') return NaN; const n = Number(s); return Number.isFinite(n) ? n : NaN; };
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  function size(input = {}) {
+    const g = {
+      documents: num(input.documents), chunksPerDocument: num(input.chunksPerDocument), dimensions: num(input.dimensions),
+      replicas: num(input.replicas), overheadFactor: num(input.overheadFactor), metadataBytes: num(input.metadataBytes),
+      pricePerGbMonth: num(input.pricePerGbMonth), ramGb: num(input.ramGb),
+    };
+    const precision = String(input.precision || 'f16').toLowerCase();
+    const labels = { documents: 'Documents', chunksPerDocument: 'Chunks per document', dimensions: 'Dimensions', replicas: 'Replicas',
+      overheadFactor: 'Index overhead factor', metadataBytes: 'Metadata bytes per vector', pricePerGbMonth: 'Storage price per GB-month', ramGb: 'RAM available per replica (GB)' };
+    for (const [k, v] of Object.entries(g)) {
+      if (!Number.isFinite(v)) throw new Error('"' + labels[k] + '" needs a number.');
+      if (v < 0) throw new Error('"' + labels[k] + '" cannot be negative.');
+    }
+    if (g.documents < 1) throw new Error('"Documents" must be at least one.');
+    if (g.chunksPerDocument < 1) throw new Error('"Chunks per document" must be at least one.');
+    if (g.dimensions < 8) throw new Error('"Dimensions" must be at least 8.');
+    if (g.replicas < 1) throw new Error('"Replicas" must be at least one.');
+    if (g.overheadFactor < 1) throw new Error('"Index overhead factor" cannot be below 1: an index is never smaller than the raw vectors it stores.');
+    if (!PRECISION[precision]) throw new Error('Precision must be one of: ' + Object.keys(PRECISION).join(', ') + '.');
+
+    const vectors = g.documents * g.chunksPerDocument;
+    const bytesFor = (p) => {
+      const dims = p === 'binary' ? Math.ceil(g.dimensions / 8) : g.dimensions * PRECISION[p].bytes;
+      return dims + g.metadataBytes;
+    };
+    const vectorBytes = bytesFor(precision);
+    const rawGb = (vectors * vectorBytes) / GB;
+    const indexGb = rawGb * g.overheadFactor;
+    const totalGb = indexGb * g.replicas;
+    const monthlyCost = totalGb * g.pricePerGbMonth;
+    const perReplicaGb = indexGb;
+    const fits = g.ramGb > 0 ? perReplicaGb <= g.ramGb : null;
+
+    const table = Object.keys(PRECISION).map((p) => {
+      const bytes = bytesFor(p);
+      const raw = (vectors * bytes) / GB;
+      const indexed = raw * g.overheadFactor;
+      const total = indexed * g.replicas;
+      return {
+        precision: p, bytesPerVector: round2(bytes), rawGb: round2(raw), indexGb: round2(indexed), totalGb: round2(total),
+        monthlyCost: round2(total * g.pricePerGbMonth),
+        savingVsF32Pct: 0,
+      };
+    });
+    const f32Cost = table[0].monthlyCost;
+    for (const row of table) row.savingVsF32Pct = f32Cost > 0 ? Math.round((1 - row.monthlyCost / f32Cost) * 100) : 0;
+
+    const warnings = [];
+    if (g.metadataBytes > 0 && g.metadataBytes >= g.dimensions * PRECISION[precision].bytes) warnings.push('Metadata is larger than the vector itself: filtering fields, not embeddings, are what you are storing.');
+    if (precision === 'binary' && g.dimensions % 8 !== 0) warnings.push('Dimensions are not a multiple of eight, so binary quantisation pads each vector to ' + Math.ceil(g.dimensions / 8) + ' bytes.');
+    if (fits === false) warnings.push('One replica needs ' + round2(perReplicaGb) + ' GB but only ' + g.ramGb + ' GB of RAM is available: the index will page from disk, which changes latency by an order of magnitude.');
+    if (vectors >= 100e6) warnings.push('Above 100M vectors, plan the index type and sharding explicitly: a single node stops being the right shape long before this.');
+    if (g.pricePerGbMonth === 0) warnings.push('Storage price is zero, so the cost column is meaningless.');
+    if (g.replicas === 1) warnings.push('One replica means no failover: an index rebuild is a full outage while it runs.');
+
+    const verdict = vectors.toLocaleString('en-US') + ' vectors at ' + precision + ': ' + round2(totalGb) + ' GB across ' + g.replicas
+      + ' replica(s), $' + round2(monthlyCost) + ' a month at $' + g.pricePerGbMonth + '/GB. '
+      + (fits === null ? 'No RAM figure given, so the fit check was skipped.' : fits ? 'One replica fits in ' + g.ramGb + ' GB of RAM.' : 'One replica does not fit in RAM.')
+      + ' int8 would cost $' + table.find((t) => t.precision === 'i8').monthlyCost + ' a month for the same vectors.';
+
+    return { inputs: g, precision, vectors, bytesPerVector: round2(vectorBytes), rawGb: round2(rawGb), indexGb: round2(indexGb),
+      totalGb: round2(totalGb), perReplicaGb: round2(perReplicaGb), monthlyCost: round2(monthlyCost), fits, table, warnings, verdict };
+  }
+
+  const SAMPLE = { documents: 250000, chunksPerDocument: 6, dimensions: 1536, precision: 'f16', replicas: 2, overheadFactor: 1.4, metadataBytes: 256, pricePerGbMonth: 0.12, ramGb: 64 };
+
+  return { meta, PRECISION, size, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  let last = null;
+
+  function read() {
+    return { documents: $('docs').value, chunksPerDocument: $('chunks').value, dimensions: $('dims').value, precision: $('precision').value,
+      replicas: $('replicas').value, overheadFactor: $('overhead').value, metadataBytes: $('meta').value, pricePerGbMonth: $('price').value, ramGb: $('ram').value };
+  }
+
+  function run() {
+    let res;
+    try { res = CORE.size(read()); }
+    catch (e) {
+      $('status').textContent = 'Check the inputs: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.vectors.toLocaleString('en-US') + ' vectors';
+    const cls = res.fits === false ? 'bad' : res.fits === true ? 'ok' : 'warn';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.totalGb + ' GB · ' + money(res.monthlyCost) + '/MO</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Vectors</th><th>Bytes per vector</th><th>Raw</th><th>With index overhead</th><th>All replicas</th><th>Per replica</th><th>Monthly</th></tr>'
+      + '<tr><td>' + res.vectors.toLocaleString('en-US') + '</td><td>' + res.bytesPerVector + '</td><td>' + res.rawGb + ' GB</td><td>' + res.indexGb
+      + ' GB</td><td>' + res.totalGb + ' GB</td><td>' + res.perReplicaGb + ' GB</td><td>' + money(res.monthlyCost) + '</td></tr></table>';
+    $('precisionTable').innerHTML = '<h2>Precision comparison</h2><table><tr><th>Precision</th><th>Bytes / vector</th><th>Raw</th><th>All replicas</th><th>Monthly</th><th>Saving vs f32</th></tr>'
+      + res.table.map((t) => '<tr><td>' + (t.precision === res.precision ? '<strong>' + t.precision + '</strong>' : t.precision) + '</td><td>' + t.bytesPerVector + '</td><td>'
+        + t.rawGb + ' GB</td><td>' + t.totalGb + ' GB</td><td>' + money(t.monthlyCost) + '</td><td>' + t.savingVsF32Pct + '%</td></tr>').join('') + '</table>';
+    $('warnings').innerHTML = res.warnings.length === 0 ? '' : '<h2>Assumptions to check</h2><ul>' + res.warnings.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul>';
+    publish({ ok: true, verdict: res.fits === false ? 'too-big' : 'fits', summary: res.vectors + ' vectors, ' + res.totalGb + ' GB, ' + money(res.monthlyCost) + '/month' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => {
+    const s = CORE.SAMPLE;
+    $('docs').value = s.documents; $('chunks').value = s.chunksPerDocument; $('dims').value = s.dimensions; $('precision').value = s.precision;
+    $('replicas').value = s.replicas; $('overhead').value = s.overheadFactor; $('meta').value = s.metadataBytes; $('price').value = s.pricePerGbMonth; $('ram').value = s.ramGb;
+    $('status').textContent = '';
+  };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('vector-db-sizing.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

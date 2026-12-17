@@ -362,6 +362,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Generates policy text; enforcing it needs a runtime outside this file.
 - **Effort:** 1 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/21-kill-switch-policy/index.html` — Trigger, threshold and stop-action policy with a spend circuit breaker. **12 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 22 · Prompt Injection Defense Test Suite
 
@@ -372,6 +373,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** Judging a nuanced partial compliance needs a model.
 - **Limits:** Tests the corpus you run, not your whole attack surface.
 - **Effort:** 2 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/22-injection-test-suite/index.html` — Attack corpus, scored runs and a defence report against a checklist. **14 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 23 · Self-hosted LLM vs API Cost Break-Even Calculator
 
@@ -382,6 +384,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Assumptions are the user's; hardware prices are inputs, not live data.
 - **Effort:** 1 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/23-selfhost-vs-api/index.html` — Break-even request volume, monthly cost crossover and payback. **10 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 24 · Non-Human Identity (Bot/Service Account) Inventory Tracker
 
@@ -392,6 +395,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Only what the export contains.
 - **Effort:** 1.5 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/24-nonhuman-identity-tracker/index.html` — Inventory of bots and service accounts with owner, scope and rotation age. **12 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 25 · Supply Chain Dependency Risk Auditor (package.json)
 
@@ -402,6 +406,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** Vulnerability matching against a live advisory feed needs a feed; offline it checks declared rules only.
 - **Limits:** No live CVE feed; version and licence rules only.
 - **Effort:** 1.5 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/25-dependency-risk-auditor/index.html` — Declared-rule risk flags over package.json: licence, age, duplicates, unpinned. **12 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 26 · Offboarding Access Revocation Checklist Generator
 
@@ -412,6 +417,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Cannot revoke anything; produces the checklist and the evidence sheet.
 - **Effort:** 1 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/26-offboarding-checklist/index.html` — Per-system revocation tasks with evidence fields and deadlines. **12 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 27 · Vector DB Sizing & Cost Estimator
 
@@ -422,6 +428,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Uses stated overhead assumptions; real index overhead varies by engine.
 - **Effort:** 1 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/27-vector-db-sizing/index.html` — Vectors, memory, disk and monthly cost across four precisions. **11 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 28 · SQL Query Performance & Bloat Analyzer
 
@@ -432,6 +439,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Not a cost-based optimiser; suggestions need testing on the real schema.
 - **Effort:** 2 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/28-sql-performance-analyzer/index.html` — Pattern rules over SQL and EXPLAIN text with index candidates. **12 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 29 · Legacy Data Dictionary Builder (from DDL)
 
@@ -442,6 +450,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** Naming a column's business meaning needs a model or a person.
 - **Limits:** Structure only; purpose is a placeholder for a human to fill.
 - **Effort:** 1.5 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/29-legacy-data-dictionary/index.html` — DDL to a field dictionary with keys, references and inferred purpose notes. **15 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 30 · CRM Data Hygiene & Deduplication Utility
 
@@ -452,6 +461,7 @@ One entry per project, in the published order. Each uses the same template so th
 - **Would need a model:** None.
 - **Limits:** Similarity can merge different entities; every cluster is a suggestion.
 - **Effort:** 2 d · **Phase 2 · High priority, engineering and security**, batch 3
+- **Built:** `tools/30-crm-dedupe/index.html` — Duplicate clusters, merge suggestions and a hygiene score from a CSV export. **15 tests passing**, rendered check passing, README and daily post written. Status: VERIFIED locally.
 
 ### 31 · Sales Commission & Split Tier Calculator
 

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Supply Chain Dependency Risk Auditor — zero-server micro-tools 25</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:220px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 25</div>
+  <h1>Supply Chain Dependency Risk Auditor</h1>
+  <p class="lede">Paste a package.json and get the supply-chain problems that are visible without a network: floating and wildcard ranges, install-time scripts, git and file sources, duplicated packages, deprecated names and a dependency count nobody reviewed.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="doc">package.json</label>
+    <textarea id="doc" spellcheck="false" style="min-height:240px"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Audit</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center"><input id="lock" type="checkbox" checked style="width:auto"> a lockfile is committed</label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Flag above N dependencies<input id="max" type="number" min="1" step="10" value="40" style="width:90px"></label>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">Declared rules only. There is no advisory feed and no registry lookup: this reads what the file says, and it says nothing about a CVE.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="findings"></div>
+    <div id="packages"></div>
+    <div class="row"><button id="dl">Download audit (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no registry call, no install. The file never leaves this page. Limits: it checks declared rules over one package.json, so it sees nothing about the transitive tree, nothing about what a dependency actually does, and nothing about a published vulnerability: there is no advisory feed here, and a clean result is not a security review. Version and licence rules are heuristics, the deprecated list is a snapshot, and an install script that is legitimate in your project is still flagged. Use it before a review, not instead of one. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '25-dependency-risk-auditor', title: 'Supply Chain Dependency Risk Auditor', version: '1.0.0',
+    summary: 'Reads one package.json and flags floating ranges, wildcard and source specs, install scripts, duplicates, deprecated names and unreviewed dependency counts.' };
+
+  const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+  const DEPRECATED = ['request', 'tslint', 'node-sass', 'nomnom', 'babel-eslint', 'core-js@2', 'gulp-util', 'left-pad', 'mkdirp-promise', 'uuid@3'];
+  const WEIGHT = { critical: 25, high: 15, medium: 8, low: 3 };
+
+  function audit(jsonText, opts = {}) {
+    if (typeof jsonText !== 'string' || jsonText.trim() === '') throw new Error('Paste the package.json first.');
+    let pkg;
+    try { pkg = JSON.parse(jsonText); }
+    catch (e) { throw new Error('That is not valid JSON: ' + e.message); }
+    if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) throw new Error('A package.json must be a JSON object.');
+    const maxDeps = Number.isFinite(Number(opts.maxDependencies)) ? Math.max(1, Number(opts.maxDependencies)) : 40;
+
+    const findings = [];
+    const add = (severity, rule, where, evidence, why, fix) => findings.push({ severity, rule, where, evidence, why, fix });
+
+    if (!pkg.name) add('medium', 'no_name', 'package.json', 'name is missing', 'A package without a name cannot be tracked or attributed in an inventory.', 'Set the name field.');
+    if (!pkg.version) add('medium', 'no_version', 'package.json', 'version is missing', 'Without a version there is no release to pin, sign or roll back.', 'Set the version field.');
+    if (!pkg.license) add('low', 'no_licence', 'package.json', 'license is missing', 'An unknown licence is a legal question at distribution time, not a technical one.', 'Declare the license.');
+    if (!pkg.engines) add('low', 'no_engines', 'package.json', 'engines is missing', 'Without an engines field nothing stops an install on a runtime you do not support.', 'Declare engines.node.');
+
+    const scripts = pkg.scripts || {};
+    for (const hook of ['preinstall', 'install', 'postinstall', 'prepare']) {
+      if (typeof scripts[hook] === 'string') {
+        add('high', 'install_script', 'scripts.' + hook, hook + ': ' + scripts[hook].slice(0, 80),
+          'An install hook runs on every machine that installs this package, including CI and a consumer.', 'Keep install hooks empty, or make them a no-op with a documented reason.');
+      }
+    }
+
+    const seen = new Map();
+    const packages = [];
+    for (const section of SECTIONS) {
+      const deps = pkg[section];
+      if (!deps || typeof deps !== 'object') continue;
+      for (const [name, spec] of Object.entries(deps)) {
+        const range = String(spec == null ? '' : spec).trim();
+        packages.push({ name, range, section });
+        if (seen.has(name)) add('medium', 'duplicate_dependency', name, 'in ' + seen.get(name) + ' and ' + section,
+          'The same package in two sections resolves to one version and hides which one you meant.', 'Keep it in one section only.');
+        else seen.set(name, section);
+
+        if (range === '' || range === '*' || range === 'latest' || range === 'x') {
+          add('high', 'wildcard_range', name, section + ': "' + range + '"', 'A wildcard installs whatever exists at install time, so two installs a week apart differ.', 'Pin a version or a range with a floor.');
+        } else if (/^(?:git\+|git:|file:|link:|portal:|workspace:)/i.test(range) || /^(?:https?|ftp):\/\//i.test(range)) {
+          add('high', 'source_spec', name, section + ': "' + range + '"', 'A git, file or URL spec bypasses the registry: no integrity check, no advisory, no predictable content.', 'Publish a version, or vendor the code with a recorded commit.');
+        } else if (range.startsWith('^')) {
+          add('medium', 'floating_major', name, section + ': "' + range + '"', 'A caret range accepts every new minor and patch without review.', 'Pin exact versions for applications; keep carets for libraries only if you test them.');
+        } else if (range.startsWith('~')) {
+          add('low', 'floating_minor', name, section + ': "' + range + '"', 'A tilde range accepts new patches without review.', 'Pin exact versions where the build matters.');
+        }
+
+        const base = name.split('@')[0];
+        if (DEPRECATED.includes(name) || DEPRECATED.includes(base) || DEPRECATED.includes(name + '@' + range.replace(/^[^0-9]*/, '').charAt(0))) {
+          add('medium', 'known_deprecated', name, section + ': "' + range + '"', 'This package is widely reported as deprecated or unmaintained; a replacement usually exists.', 'Check for a maintained alternative before the next release.');
+        }
+      }
+    }
+
+    const prod = Object.keys(pkg.dependencies || {});
+    if (prod.length > maxDeps) {
+      add('medium', 'dependency_count', 'dependencies', prod.length + ' production dependencies (limit ' + maxDeps + ')',
+        'Every production dependency is code you ship and an advisory you have to track.', 'Justify each one, or move build-only packages to devDependencies.');
+    }
+    if (opts.hasLockfile === false) {
+      add('critical', 'no_lockfile', 'repository', 'no lockfile reported',
+        'Without a lockfile the tree is resolved fresh on every install, so the code you tested is not the code that ships.', 'Commit the lockfile and install with the frozen flag in CI.');
+    }
+
+    const pinned = packages.filter((p) => /^\d/.test(p.range)).length;
+    const order = { critical: 0, high: 1, medium: 2, low: 3 };
+    findings.sort((a, b) => order[a.severity] - order[b.severity] || a.rule.localeCompare(b.rule) || a.where.localeCompare(b.where));
+    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const f of findings) counts[f.severity]++;
+    const score = Math.min(100, findings.reduce((s, f) => s + WEIGHT[f.severity], 0));
+    const band = counts.critical ? 'critical' : score >= 40 ? 'high' : score >= 15 ? 'medium' : score > 0 ? 'low' : 'clean';
+    const verdict = findings.length === 0
+      ? 'No declared-rule finding in ' + packages.length + ' dependency entries. That is a statement about this file, not about the tree or a CVE.'
+      : findings.length + ' finding(s) across ' + packages.length + ' dependency entries: ' + counts.critical + ' critical, ' + counts.high + ' high, '
+        + counts.medium + ' medium, ' + counts.low + ' low. ' + pinned + ' of ' + packages.length + ' ranges start with a digit (pinned).';
+
+    return { findings, counts, score, band, verdict, packages, pinned,
+      pinnedPct: packages.length ? Math.round((pinned / packages.length) * 100) : 0,
+      dependencyCount: packages.length, prodCount: prod.length, maxDependencies: maxDeps };
+  }
+
+  const SAMPLE = JSON.stringify({
+    name: 'acme-dashboard',
+    version: '2.4.0',
+    license: 'UNLICENSED',
+    scripts: { dev: 'vite', build: 'vite build', postinstall: 'node scripts/patch-fonts.js' },
+    dependencies: {
+      react: '^18.2.0',
+      'react-dom': '^18.2.0',
+      'left-pad': '*',
+      request: '^2.88.2',
+      'acme-ui-kit': 'git+ssh://git@example.test/acme/ui-kit.git#main',
+      lodash: '4.17.21',
+      'date-fns': '~2.30.0',
+    },
+    devDependencies: {
+      vite: '^5.0.0',
+      typescript: '5.4.5',
+      react: '^18.2.0',
+      eslint: 'latest',
+    },
+  }, null, 2);
+
+  return { meta, SECTIONS, audit, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.audit($('doc').value, { hasLockfile: $('lock').checked, maxDependencies: $('max').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the file: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.dependencyCount + ' dependency entries';
+    const cls = res.band === 'critical' || res.band === 'high' ? 'bad' : res.band === 'medium' || res.band === 'low' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.band.toUpperCase() + ' · ' + res.score + '/100</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Entries</th><th>Production deps</th><th>Pinned</th><th>Pinned %</th></tr>'
+      + '<tr><td>' + res.counts.critical + '</td><td>' + res.counts.high + '</td><td>' + res.counts.medium + '</td><td>' + res.counts.low
+      + '</td><td>' + res.dependencyCount + '</td><td>' + res.prodCount + '</td><td>' + res.pinned + '</td><td>' + res.pinnedPct + '%</td></tr></table>';
+    $('findings').innerHTML = res.findings.length === 0
+      ? '<h2>Findings</h2><p>Nothing from these rules fired.</p>'
+      : '<h2>Findings</h2><table><tr><th>Severity</th><th>Rule</th><th>Where</th><th>Evidence</th><th>Why it matters</th><th>Fix</th></tr>'
+        + res.findings.map((f) => '<tr><td><span class="pill ' + (f.severity === 'critical' || f.severity === 'high' ? 'bad' : f.severity === 'medium' ? 'warn' : 'ok') + '">'
+          + f.severity.toUpperCase() + '</span></td><td>' + esc(f.rule) + '</td><td>' + esc(f.where) + '</td><td>' + esc(f.evidence) + '</td><td>' + esc(f.why) + '</td><td>' + esc(f.fix) + '</td></tr>').join('') + '</table>';
+    $('packages').innerHTML = '<h2>Declared entries</h2><table><tr><th>Package</th><th>Section</th><th>Range</th><th>Pinned</th></tr>'
+      + res.packages.map((p) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.section) + '</td><td>' + esc(p.range) + '</td><td>'
+        + (/^\d/.test(p.range) ? 'yes' : '<span class="pill warn">no</span>') + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.band, summary: res.findings.length + ' finding(s), ' + res.pinnedPct + '% pinned' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('doc').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('dependency-audit.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>
