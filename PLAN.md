@@ -86,7 +86,7 @@ A tool is done only when all nine checks pass. `scripts/verify.mjs` and `scripts
 - **Core extraction**: `scripts/core-harness.mjs` reads the `<script id="core">` block out of the shipped HTML and evaluates it. Tests always run the code that ships.
 - **Rendered check**: `scripts/render-check.mjs` drives a locally installed Chrome headless with `--dump-dom` on `file://.../index.html#selftest`. No Playwright, no Puppeteer, no browser download.
 - **Static verification**: `scripts/verify.mjs` enforces the architecture rules (no network, no external asset, size budget, README sections, `CORE.meta.id`).
-- **CI**: one job, Node 20, `npm test` then the render check, `timeout-minutes: 10`, concurrency cancellation on. No matrix, no cache upload, no artefacts beyond logs. The workflow is committed so the repository is conventional, but the proof of record for each batch is the local run, because GitHub Actions billing on this account is currently stopped.
+- **CI**: one job, Node 20, `npm test` then the render check, `timeout-minutes: 10`, concurrency cancellation on. No matrix, no cache upload, no artefacts beyond logs. The workflow runs on every push to `main`, on every pull request, and on demand through `workflow_dispatch`, with a concurrency group that cancels a superseded run on the same ref. CI has run green on this repository; the proof of record for each batch is still the local run, because the local run is what the batch is signed off against.
 
 ## 6. Packaging and Gumroad rule
 
