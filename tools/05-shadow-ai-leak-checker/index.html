@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Shadow AI Prompt Leak Checker — zero-server micro-tools 05</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 05</div>
+  <h1>Shadow AI Prompt Leak Checker</h1>
+  <p class="lede">Checks a prompt, a paste or a log excerpt for the things that must not go into a public model: keys, tokens, connection strings, internal hosts, customer identifiers and material marked confidential. It scores the risk and shows the safe version.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="in">Text you are about to paste into a model</label>
+    <textarea id="in" spellcheck="false" style="min-height:220px" placeholder="Paste the prompt, the code snippet, the ticket or the config here."></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Check the text</button>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="score"></div>
+    <div id="detail"></div>
+    <h2>Safe version</h2>
+    <pre id="pre"></pre>
+    <div class="row"><button id="dl">Download report (JSON)</button><button id="copy">Copy safe version</button><span id="copied" class="status"></span></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no model. Limits: it catches credentials and identifiers with a recognisable shape, plus a fixed list of confidential markers. It cannot tell whether a sentence reveals strategy, pricing or a customer relationship, and it cannot see a secret that looks like an ordinary word. A clean score means "nothing matched", not "safe to publish". © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '05-shadow-ai-leak-checker', title: 'Shadow AI Prompt Leak Checker', version: '1.0.0',
+    summary: 'Scores a prompt for leaked credentials, internal identifiers, customer data and confidential markers, and returns a safe version.' };
+
+  function entropy(s) {
+    const counts = new Map();
+    for (const ch of s) counts.set(ch, (counts.get(ch) || 0) + 1);
+    let h = 0;
+    for (const n of counts.values()) { const p = n / s.length; h -= p * Math.log2(p); }
+    return h;
+  }
+  function luhn(digits) {
+    let sum = 0, alt = false;
+    for (let i = digits.length - 1; i >= 0; i--) { let n = Number(digits[i]); if (alt) { n *= 2; if (n > 9) n -= 9; } sum += n; alt = !alt; }
+    return digits.length >= 13 && sum % 10 === 0;
+  }
+  const mask = (v) => (v.length <= 8 ? v.slice(0, 2) + '…' : v.slice(0, 4) + '…' + v.slice(-2));
+
+  const RULES = [
+    { type: 'private_key', severity: 'critical', weight: 40, re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{20,}?-----END [A-Z ]*PRIVATE KEY-----/g,
+      why: 'A private key is in the text. Anyone who reads it can sign as you.', fix: 'Remove the key, rotate it, and use a placeholder such as <PRIVATE KEY>.' },
+    { type: 'aws_key', severity: 'critical', weight: 35, re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, why: 'This looks like an AWS access key id.', fix: 'Revoke the key in IAM, issue a new one, and never paste it.' },
+    { type: 'openai_key', severity: 'critical', weight: 35, re: /\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}\b/g, why: 'This looks like a model provider API key.', fix: 'Revoke it in the provider console and use a placeholder.' },
+    { type: 'github_token', severity: 'critical', weight: 35, re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, why: 'This looks like a GitHub token.', fix: 'Revoke the token in GitHub settings.' },
+    { type: 'slack_token', severity: 'critical', weight: 30, re: /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/g, why: 'This looks like a Slack token.', fix: 'Revoke it in the Slack app settings.' },
+    { type: 'google_key', severity: 'high', weight: 30, re: /\bAIza[0-9A-Za-z_-]{35}\b/g, why: 'This looks like a Google API key.', fix: 'Restrict or rotate the key in the cloud console.' },
+    { type: 'stripe_key', severity: 'critical', weight: 35, re: /\b(?:sk|rk)_live_[A-Za-z0-9]{10,}\b/g, why: 'This is a live payment key.', fix: 'Roll the key immediately in the payment dashboard.' },
+    { type: 'connection_string', severity: 'critical', weight: 35, re: /\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s:@]+:[^\s@]+@[^\s]+/g,
+      why: 'A database connection string with a password is in the text.', fix: 'Rotate the database password and use a local placeholder.' },
+    { type: 'jwt', severity: 'high', weight: 25, re: /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, why: 'A signed session token is in the text.', fix: 'Treat it as a password: end the session and re-issue.' },
+    { type: 'bearer', severity: 'high', weight: 25, re: /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/g, why: 'An authorization header is in the text.', fix: 'Remove the header and use a placeholder token.' },
+    { type: 'password_assignment', severity: 'high', weight: 25, re: /\b(?:password|passwd|pwd|secret|api_key|apikey|access_token)\s*[:=]\s*["']?[^\s"',;]{6,}/gi,
+      why: 'A named secret is assigned a value in the text.', fix: 'Replace the value with an environment variable reference.' },
+    { type: 'high_entropy', severity: 'medium', weight: 15, re: /\b[A-Za-z0-9+/_-]{24,}\b/g, test: (m) => entropy(m) > 4.2 && /[A-Z]/.test(m) && /[a-z]/.test(m) && /[0-9]/.test(m),
+      why: 'This string has the shape of a generated secret (high entropy, mixed case, digits).', fix: 'Check what it is; if it is a credential, rotate it.' },
+    { type: 'card', severity: 'critical', weight: 30, re: /\b(?:\d[ -]?){12,18}\d\b/g, test: (m) => luhn(m.replace(/\D/g, '')), why: 'A payment card number passes the Luhn check.', fix: 'Never send a card number to a model.' },
+    { type: 'email', severity: 'medium', weight: 8, re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g, why: 'A personal email address is in the text.', fix: 'Replace with user@example.com unless it is public.' },
+    { type: 'phone', severity: 'medium', weight: 8, re: /\+\d{1,3}[\s.-]?(?:\d[\s.-]?){6,13}\d\b/g, why: 'A phone number is in the text.', fix: 'Replace with +00 000 000 0000.' },
+    { type: 'internal_ip', severity: 'medium', weight: 12, re: /\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/g,
+      why: 'An internal IP address reveals network layout.', fix: 'Replace with 10.0.0.1 or a hostname placeholder.' },
+    { type: 'internal_host', severity: 'medium', weight: 10, re: /\b[a-z0-9-]+\.(?:internal|local|corp|intranet|lan)\b/gi, why: 'An internal hostname is in the text.', fix: 'Replace with host.internal.example.' },
+    { type: 'confidential_marker', severity: 'high', weight: 20, re: /\b(confidential|strictly private|internal use only|do not (?:share|distribute)|under nda|proprietary and confidential)\b/gi,
+      why: 'The text itself is marked confidential.', fix: 'Do not paste it into a third-party model at all; use an approved deployment.' },
+    { type: 'customer_data', severity: 'high', weight: 20, re: /\b(customer list|user table|full dump|production dump|all customers|export of (?:users|customers|accounts))\b/gi,
+      why: 'The text refers to a bulk customer dataset.', fix: 'Extract the two rows you actually need, not the dataset.' },
+  ];
+
+  function scan(text) {
+    const hits = [];
+    for (const r of RULES) {
+      r.re.lastIndex = 0;
+      let m;
+      while ((m = r.re.exec(text)) !== null) {
+        if (m[0].length === 0) { r.re.lastIndex++; continue; }
+        if (r.test && !r.test(m[0])) continue;
+        hits.push({ type: r.type, severity: r.severity, weight: r.weight, start: m.index, end: m.index + m[0].length, value: m[0], why: r.why, fix: r.fix });
+      }
+    }
+    hits.sort((a, b) => a.start - b.start || b.weight - a.weight || b.end - a.end);
+    const kept = [];
+    let cursor = 0;
+    for (const h of hits) { if (h.start < cursor) continue; kept.push(h); cursor = h.end; }
+
+    // Score: sum of weights, with repeats of one type counting half after the first, capped at 100.
+    const seen = {};
+    let score = 0;
+    for (const h of kept) {
+      seen[h.type] = (seen[h.type] || 0) + 1;
+      score += seen[h.type] === 1 ? h.weight : h.weight / 2;
+    }
+    score = Math.min(100, Math.round(score));
+
+    const emails = kept.filter((h) => h.type === 'email').length;
+    const crit = kept.filter((h) => h.severity === 'critical').length;
+    const high = kept.filter((h) => h.severity === 'high').length;
+    const band = kept.length === 0 ? 'clean' : crit > 0 ? 'critical' : (high > 0 || score >= 25) ? 'high' : score >= 8 ? 'elevated' : 'low';
+    const verdict = {
+      clean: 'Nothing matched. That is not proof the text is safe to publish.',
+      low: 'Minor identifiers only. Redact them before pasting.',
+      elevated: 'Real risk: identifiers or internal detail that should not leave the company.',
+      high: 'Do not paste this. Credentials or customer data are present.',
+      critical: 'Stop. A live credential or a private key is in this text.',
+    }[band];
+
+    let safe = '', last = 0;
+    for (const h of kept) { safe += text.slice(last, h.start) + '[' + h.type.toUpperCase() + ']'; last = h.end; }
+    safe += text.slice(last);
+
+    const findings = kept.map((h) => {
+      const before = text.slice(0, h.start);
+      return { type: h.type, severity: h.severity, line: before.split('\n').length, col: h.start - before.lastIndexOf('\n'),
+        preview: mask(h.value), why: h.why, fix: h.fix };
+    });
+    const bySeverity = { critical: 0, high: 0, medium: 0 };
+    findings.forEach((f) => { bySeverity[f.severity]++; });
+    return { score, band, verdict, findings, bySeverity, safe, emailCount: emails,
+      headline: findings.length === 0 ? 'No credential, identifier or confidential marker matched.'
+        : findings.length + ' finding(s): ' + bySeverity.critical + ' critical, ' + bySeverity.high + ' high, ' + bySeverity.medium + ' medium. Risk score ' + score + '/100.' };
+  }
+
+  const SAMPLE = [
+    'Hey, can you help me debug this? Our staging box is at 10.42.7.19 and the API keeps 401ing.',
+    '',
+    'Here is the config we use:',
+    'OPENAI_API_KEY=sk-proj-9f2a1c7b4e8d3a6c5b0e1f7a2d9c4b8e6f1a3c5d7e9b2',
+    'DATABASE_URL=postgres://billing_svc:Pa55w0rd!2026@db-prod-01.corp:5432/billing',
+    '',
+    'The customer record looks like this:',
+    'email: m.saleh@nilefreight.example, phone: +20 100 123 4567, card 4111 1111 1111 1111',
+    '',
+    'This is confidential - do not share outside the team.',
+    'Also the JWT from the failing request: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+  ].join('\n');
+
+  return { meta, entropy, luhn, scan, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    const text = $('in').value;
+    if (!text.trim()) { $('status').textContent = 'Nothing to check yet.'; return; }
+    const res = CORE.scan(text);
+    last = res;
+    $('out').hidden = false;
+    const tone = res.band === 'clean' || res.band === 'low' ? 'ok' : res.band === 'elevated' ? 'warn' : 'bad';
+    $('verdict').innerHTML = '<span class="pill ' + tone + '">' + res.band.toUpperCase() + ' · ' + res.score + '/100</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('score').innerHTML = '<div style="height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0 4px"><div style="height:100%;width:' + res.score + '%;background:var(--' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad') + ')"></div></div><p class="status">' + esc(res.headline) + '</p>';
+    $('detail').innerHTML = res.findings.length
+      ? '<h2>Findings</h2><table><tr><th>Line</th><th>Type</th><th>Severity</th><th>Seen</th><th>Why it matters</th><th>What to do</th></tr>' +
+        res.findings.map((f) => '<tr><td>' + f.line + '</td><td>' + esc(f.type) + '</td><td><span class="pill ' + (f.severity === 'critical' ? 'bad' : f.severity === 'high' ? 'warn' : 'ok') + '">' + f.severity + '</span></td><td><code>' + esc(f.preview) + '</code></td><td>' + esc(f.why) + '</td><td>' + esc(f.fix) + '</td></tr>').join('') + '</table>'
+      : '<p>No rule matched. Read the text once more yourself: a rule list cannot see strategy, pricing or a relationship.</p>';
+    $('pre').textContent = res.safe;
+    $('status').textContent = res.findings.length + ' finding(s)';
+    publish({ ok: true, verdict: res.band, summary: res.headline });
+  }
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('in').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('prompt-leak-report.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('copy').onclick = async () => {
+    if (!last) return;
+    try { await navigator.clipboard.writeText(last.safe); $('copied').textContent = 'Copied.'; }
+    catch (e) { $('copied').textContent = 'Copy blocked; select the text instead.'; }
+  };
+  if (location.hash === '#selftest') { $('in').value = CORE.SAMPLE; run(); }
+})();
+</script>
+</body>
+</html>

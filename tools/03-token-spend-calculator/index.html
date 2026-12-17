@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>AI Token Spend Calculator & Budget Cap Estimator — zero-server micro-tools 03</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 03</div>
+  <h1>AI Token Spend Calculator &amp; Budget Cap Estimator</h1>
+  <p class="lede">Turns a usage profile into a monthly bill per model, then answers the two questions finance actually asks: how many requests fit inside this budget, and what cache hit rate would make the current volume affordable.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="csv">Usage and price table — one row per model (CSV, editable)</label>
+    <textarea id="csv" spellcheck="false" style="min-height:170px"></textarea>
+    <p class="status" style="margin:8px 0 0">Columns: <code>model, input_price_per_mtok, output_price_per_mtok, requests_per_day, avg_input_tokens, avg_output_tokens, cache_hit_rate, cache_read_price_per_mtok</code>. The prices that ship in the example are placeholders: replace them with your provider's current rate sheet.</p>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Calculate</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Monthly budget $<input id="budget" type="number" min="0" step="50" value="2000" style="width:110px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Days per month<input id="days" type="number" min="1" max="31" step="1" value="30" style="width:70px"></label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="budgetOut"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button><button id="dlcsv">Download table (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no provider SDK. Limits: it is arithmetic on the numbers you type. It does not fetch current prices, it does not model retries, embeddings, fine-tuning, storage, batch discounts, tiered pricing or per-minute charges, and it assumes a flat request mix. Cached input is priced at the rate you supply; if you leave that cell empty the tool assumes 25% of the input price and says so in the report. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '03-token-spend-calculator', title: 'AI Token Spend Calculator & Budget Cap Estimator', version: '1.0.0',
+    summary: 'Monthly model spend, cost per request, budget headroom, request cap and break-even cache hit rate from a usage table.' };
+
+  const COLUMNS = ['model', 'input_price_per_mtok', 'output_price_per_mtok', 'requests_per_day', 'avg_input_tokens', 'avg_output_tokens', 'cache_hit_rate', 'cache_read_price_per_mtok'];
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+
+  const num = (v, fallback = 0) => {
+    const n = Number(String(v).replace(/[$,%\s]/g, ''));
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  function parseTable(text) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) throw new Error('The table needs a header row and at least one model row.');
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = {};
+    for (const c of COLUMNS) idx[c] = header.indexOf(c);
+    for (const c of ['model', 'input_price_per_mtok', 'output_price_per_mtok', 'requests_per_day', 'avg_input_tokens', 'avg_output_tokens']) {
+      if (idx[c] < 0) throw new Error('Missing column "' + c + '". Expected: ' + COLUMNS.join(', ') + '.');
+    }
+    return rows.slice(1).map((r, i) => {
+      const hit = idx.cache_hit_rate >= 0 ? num(r[idx.cache_hit_rate], 0) : 0;
+      const cachePrice = idx.cache_read_price_per_mtok >= 0 && String(r[idx.cache_read_price_per_mtok] || '').trim() !== ''
+        ? num(r[idx.cache_read_price_per_mtok]) : null;
+      return {
+        model: String(r[idx.model] || 'model ' + (i + 1)).trim(),
+        inputPrice: num(r[idx.input_price_per_mtok]),
+        outputPrice: num(r[idx.output_price_per_mtok]),
+        requestsPerDay: num(r[idx.requests_per_day]),
+        avgInput: num(r[idx.avg_input_tokens]),
+        avgOutput: num(r[idx.avg_output_tokens]),
+        cacheHitRate: Math.min(1, Math.max(0, hit > 1 ? hit / 100 : hit)),
+        cachePrice,
+      };
+    });
+  }
+
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  function compute(text, opts = {}) {
+    const rows = parseTable(text);
+    const days = Math.max(1, Math.min(31, num(opts.days, 30)));
+    const budget = Math.max(0, num(opts.budget, 0));
+
+    const models = rows.map((r) => {
+      const requests = r.requestsPerDay * days;
+      const inputTokens = requests * r.avgInput;
+      const outputTokens = requests * r.avgOutput;
+      const cachePrice = r.cachePrice === null ? r.inputPrice * 0.25 : r.cachePrice;
+      const cachedTokens = inputTokens * r.cacheHitRate;
+      const freshTokens = inputTokens - cachedTokens;
+      const inputCost = (freshTokens / 1e6) * r.inputPrice + (cachedTokens / 1e6) * cachePrice;
+      const noCacheCost = (inputTokens / 1e6) * r.inputPrice;
+      const outputCost = (outputTokens / 1e6) * r.outputPrice;
+      const total = inputCost + outputCost;
+      return {
+        model: r.model, requests, inputTokens, outputTokens,
+        inputCost: round2(inputCost), outputCost: round2(outputCost), total: round2(total),
+        cacheSaving: round2(noCacheCost - inputCost),
+        costPerRequest: requests ? total / requests : 0,
+        costPerMtok: inputTokens + outputTokens ? (total / ((inputTokens + outputTokens) / 1e6)) : 0,
+        inputPrice: r.inputPrice, outputPrice: r.outputPrice, cacheHitRate: r.cacheHitRate,
+        cachePrice, requestsPerDay: r.requestsPerDay, avgInput: r.avgInput, avgOutput: r.avgOutput,
+        // what a hit rate would have to be for this model to fit the budget on its own
+        breakEvenHitRate: (() => {
+          const perUnit = (inputTokens / 1e6) * (r.inputPrice - cachePrice);
+          if (perUnit <= 0) return null;
+          const need = total - budget;
+          if (need <= 0) return 0;
+          const h = need / perUnit;
+          return h > 1 ? null : h;
+        })(),
+      };
+    });
+
+    const totalMonthly = models.reduce((s, m) => s + m.total, 0);
+    const totalRequests = models.reduce((s, m) => s + m.requests, 0);
+    const totalTokens = models.reduce((s, m) => s + m.inputTokens + m.outputTokens, 0);
+    const over = totalMonthly > budget;
+    const headroom = budget - totalMonthly;
+    const scale = totalMonthly > 0 && budget > 0 ? budget / totalMonthly : null;
+    const blendedPerMtok = totalTokens ? totalMonthly / (totalTokens / 1e6) : 0;
+
+    return {
+      days, budget, models, totalMonthly: round2(totalMonthly), totalRequests, totalTokens,
+      costPerRequest: totalRequests ? totalMonthly / totalRequests : 0,
+      blendedPerMtok, over, headroom: round2(headroom),
+      maxRequestsPerDay: scale === null ? null : Math.floor(models.reduce((s, m) => s + m.requestsPerDay, 0) * scale),
+      budgetPerDay: round2(budget / days),
+      largest: models.slice().sort((a, b) => b.total - a.total)[0] || null,
+      totalCacheSaving: round2(models.reduce((s, m) => s + m.cacheSaving, 0)),
+      affordableTokens: blendedPerMtok > 0 ? Math.floor((budget / blendedPerMtok) * 1e6) : 0,
+      headline: totalMonthly === 0 ? 'No spend: every row has zero requests or zero price.'
+        : over ? 'Over budget by $' + round2(totalMonthly - budget).toLocaleString('en-US') + ' a month at $' + totalMonthly.toLocaleString('en-US') + ' against a $' + budget.toLocaleString('en-US') + ' cap.'
+        : 'Inside budget: $' + totalMonthly.toLocaleString('en-US') + ' of a $' + budget.toLocaleString('en-US') + ' cap, $' + round2(headroom).toLocaleString('en-US') + ' spare.',
+    };
+  }
+
+  const SAMPLE = [
+    'model,input_price_per_mtok,output_price_per_mtok,requests_per_day,avg_input_tokens,avg_output_tokens,cache_hit_rate,cache_read_price_per_mtok',
+    'frontier-assistant,3.00,15.00,1800,2400,600,0.45,0.30',
+    'mid-summariser,1.00,3.00,6000,6000,700,0.60,0.10',
+    'small-classifier,0.15,0.60,40000,900,80,0,',
+  ].join('\n');
+
+  return { meta, COLUMNS, parseCsv, parseTable, compute, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  const int = (n) => Number(n).toLocaleString('en-US');
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.compute($('csv').value, { budget: $('budget').value, days: $('days').value }); }
+    catch (e) { $('status').textContent = 'Check the table: ' + e.message; $('out').hidden = true; publish({ ok: false, verdict: 'error', summary: e.message }); return; }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.models.length + ' model(s)';
+    $('verdict').innerHTML = '<span class="pill ' + (res.over ? 'bad' : 'ok') + '">' + (res.over ? 'OVER BUDGET' : 'INSIDE BUDGET') + '</span> <strong>' + esc(res.headline) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Monthly spend</th><th>Per request</th><th>Per 1M tokens</th><th>Requests / month</th><th>Cache saving</th></tr>' +
+      '<tr><td>' + money(res.totalMonthly) + '</td><td>$' + res.costPerRequest.toFixed(4) + '</td><td>' + money(res.blendedPerMtok) + '</td><td>' + int(res.totalRequests) + '</td><td>' + money(res.totalCacheSaving) + '</td></tr></table>';
+    const cap = res.maxRequestsPerDay === null
+      ? 'Set a budget above zero to get a request cap.'
+      : (res.over
+        ? 'At the same mix, <strong>' + int(res.maxRequestsPerDay) + ' requests/day</strong> fits the budget — a cut of ' + (100 - Math.round(100 * res.maxRequestsPerDay / Math.max(1, Math.round(res.totalRequests / res.days)))) + '% from today\'s ' + int(Math.round(res.totalRequests / res.days)) + '/day.'
+        : 'The budget covers up to <strong>' + int(res.maxRequestsPerDay) + ' requests/day</strong> at the same mix, against ' + int(Math.round(res.totalRequests / res.days)) + '/day today.');
+    $('budgetOut').innerHTML = '<h2>Budget cap</h2><p>' + cap + ' Daily allowance ' + money(res.budgetPerDay) + ', about ' + int(res.affordableTokens) + ' tokens/month at the blended rate.</p>' +
+      (res.largest ? '<p>Largest line: <strong>' + esc(res.largest.model) + '</strong> at ' + money(res.largest.total) + ' (' + Math.round(100 * res.largest.total / Math.max(1, res.totalMonthly)) + '% of spend). Cutting that line first is where the budget moves.</p>' : '');
+    $('detail').innerHTML = '<h2>By model</h2><table><tr><th>Model</th><th>Requests/mo</th><th>Input $</th><th>Output $</th><th>Total $</th><th>Per request</th><th>Cache saving</th><th>Break-even hit rate</th></tr>' +
+      res.models.map((m) => '<tr><td>' + esc(m.model) + '</td><td>' + int(m.requests) + '</td><td>' + money(m.inputCost) + '</td><td>' + money(m.outputCost) + '</td><td><strong>' + money(m.total) + '</strong></td><td>$' + m.costPerRequest.toFixed(4) + '</td><td>' + money(m.cacheSaving) + '</td><td>' + (m.breakEvenHitRate === null ? 'n/a' : Math.round(m.breakEvenHitRate * 100) + '%') + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.over ? 'over' : 'inside', summary: res.headline });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('csv').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('token-spend-report.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['model', 'requests_per_month', 'input_cost', 'output_cost', 'total', 'cost_per_request', 'cache_saving']]
+      .concat(last.models.map((m) => [m.model, m.requests, m.inputCost, m.outputCost, m.total, m.costPerRequest.toFixed(4), m.cacheSaving]));
+    download('token-spend.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  $('csv').value = CORE.SAMPLE;
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

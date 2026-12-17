@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Invoice & Purchase Order Discrepancy Checker — zero-server micro-tools 08</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 08</div>
+  <h1>Invoice &amp; Purchase Order Discrepancy Checker</h1>
+  <p class="lede">Compares what was ordered with what is being billed, line by line, and prices every difference: a quantity over the order, a price that moved, a line nobody approved, a currency that does not match.</p>
+</header>
+<main>
+  <section class="card">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div>
+        <label for="po">Purchase order</label>
+        <textarea id="po" spellcheck="false" style="min-height:190px" placeholder="CSV: sku,description,qty,unit_price&#10;or JSON: {&quot;number&quot;:&quot;PO-1&quot;,&quot;currency&quot;:&quot;EUR&quot;,&quot;tax_rate&quot;:0.19,&quot;items&quot;:[…]}"></textarea>
+      </div>
+      <div>
+        <label for="inv">Invoice</label>
+        <textarea id="inv" spellcheck="false" style="min-height:190px" placeholder="Same shape as the purchase order, plus optional &quot;po_number&quot; and &quot;total&quot;."></textarea>
+      </div>
+    </div>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="sample2">Load clean example</button>
+      <button id="run" class="primary">Compare</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Price tolerance %<input id="ptol" type="number" min="0" max="50" step="0.1" value="0.5" style="width:80px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Qty tolerance %<input id="qtol" type="number" min="0" max="50" step="0.1" value="0" style="width:80px"></label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button><button id="dlcsv">Download discrepancies (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no accounting system connection. Limits: it compares the two documents you give it, so a line missing from both is invisible. It does not read PDFs or scans, does not know your contract terms, and does not decide whether a difference is acceptable — it prices it and lets a person decide. Currency conversion is not performed: a currency mismatch is reported, never converted. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '08-invoice-po-checker', title: 'Invoice & Purchase Order Discrepancy Checker', version: '1.0.0',
+    summary: 'Line-by-line comparison of a purchase order and an invoice, with every difference priced.' };
+
+  const num = (v, d = 0) => { const n = Number(String(v).replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : d; };
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  function parseCsv(text) {
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+
+  function trigrams(s) {
+    const t = '  ' + String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + '  ';
+    const out = new Set();
+    for (let i = 0; i < t.length - 2; i++) out.add(t.slice(i, i + 3));
+    return out;
+  }
+  function similarity(a, b) {
+    const A = trigrams(a), B = trigrams(b);
+    if (!A.size || !B.size) return 0;
+    let inter = 0;
+    for (const g of A) if (B.has(g)) inter++;
+    return (2 * inter) / (A.size + B.size);
+  }
+
+  function parseDoc(text, label) {
+    const t = text.trim();
+    if (!t) throw new Error(label + ' is empty.');
+    if (t.startsWith('{') || t.startsWith('[')) {
+      let obj;
+      try { obj = JSON.parse(t); } catch (e) { throw new Error(label + ' does not parse as JSON: ' + e.message); }
+      if (Array.isArray(obj)) obj = { items: obj };
+      const items = (obj.items || obj.lines || []).map((it, i) => ({
+        sku: String(it.sku || it.code || '').trim(),
+        description: String(it.description || it.desc || it.name || '').trim(),
+        qty: num(it.qty !== undefined ? it.qty : it.quantity, 0),
+        unitPrice: num(it.unit_price !== undefined ? it.unit_price : it.price, 0),
+      }));
+      return { number: obj.number || obj.po_number || obj.invoice_number || '', currency: (obj.currency || '').toUpperCase(),
+        taxRate: obj.tax_rate !== undefined ? num(obj.tax_rate) : null, total: obj.total !== undefined ? num(obj.total) : null,
+        date: obj.date || '', poNumber: obj.po_number || '', items, format: 'json' };
+    }
+    const rows = parseCsv(t);
+    if (rows.length < 2) throw new Error(label + ' needs a header row and at least one line.');
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = (names) => names.map((n) => header.indexOf(n)).find((i) => i >= 0);
+    const iSku = idx(['sku', 'code', 'item']), iDesc = idx(['description', 'desc', 'name']), iQty = idx(['qty', 'quantity']), iPrice = idx(['unit_price', 'price', 'unit price']);
+    if (iQty < 0 || iPrice < 0) throw new Error(label + ' is missing a qty or unit_price column.');
+    const items = rows.slice(1).map((r) => ({
+      sku: iSku >= 0 ? String(r[iSku] || '').trim() : '',
+      description: iDesc >= 0 ? String(r[iDesc] || '').trim() : '',
+      qty: num(r[iQty], 0),
+      unitPrice: num(r[iPrice], 0),
+    }));
+    return { number: '', currency: '', taxRate: null, total: null, date: '', poNumber: '', items, format: 'csv' };
+  }
+
+  function compare(poText, invText, opts = {}) {
+    const po = parseDoc(poText, 'The purchase order');
+    const inv = parseDoc(invText, 'The invoice');
+    const priceTol = num(opts.priceTolerance, 0.5) / 100;
+    const qtyTol = num(opts.qtyTolerance, 0) / 100;
+    const discrepancies = [];
+    const matched = [];
+    const used = new Set();
+
+    if (po.currency && inv.currency && po.currency !== inv.currency) {
+      discrepancies.push({ type: 'currency_mismatch', severity: 'critical', line: '-', expected: po.currency, actual: inv.currency, impact: 0,
+        detail: 'The order is in ' + po.currency + ' and the invoice is in ' + inv.currency + '. Nothing else can be trusted until this is resolved.' });
+    }
+    if (po.poNumber && inv.number && po.poNumber !== inv.number) {
+      discrepancies.push({ type: 'po_number_mismatch', severity: 'high', line: '-', expected: po.poNumber, actual: inv.number, impact: 0,
+        detail: 'The invoice cites a different purchase order number than the one supplied.' });
+    }
+    if (po.date && inv.date && inv.date < po.date) {
+      discrepancies.push({ type: 'date_before_po', severity: 'medium', line: '-', expected: po.date, actual: inv.date, impact: 0,
+        detail: 'The invoice is dated before the order.' });
+    }
+
+    for (const line of inv.items) {
+      let best = null, bestScore = 0;
+      po.items.forEach((p, i) => {
+        if (used.has(i)) return;
+        const exact = line.sku && p.sku && line.sku.toLowerCase() === p.sku.toLowerCase();
+        const score = exact ? 2 : similarity(line.description || line.sku, p.description || p.sku);
+        if (score > bestScore) { bestScore = score; best = i; }
+      });
+      const fuzzyOk = bestScore >= 2 || bestScore >= 0.6;
+      if (best === null || !fuzzyOk) {
+        const impact = round2(line.qty * line.unitPrice);
+        discrepancies.push({ type: 'not_on_po', severity: 'critical', line: line.sku || line.description, expected: '-', actual: 'qty ' + line.qty + ' @ ' + line.unitPrice, impact,
+          detail: 'This invoice line has no matching line on the purchase order: an unapproved charge of ' + impact + '.' });
+        continue;
+      }
+      used.add(best);
+      const p = po.items[best];
+      matched.push({ poLine: p, invLine: line, score: bestScore === 2 ? 'sku' : 'fuzzy ' + bestScore.toFixed(2) });
+      if (p.qty !== line.qty) {
+        const over = line.qty > p.qty;
+        const overPct = p.qty ? Math.abs(line.qty - p.qty) / p.qty : 1;
+        if (overPct > qtyTol) {
+          discrepancies.push({ type: over ? 'qty_over' : 'qty_under', severity: over ? 'critical' : 'medium', line: line.sku || p.sku,
+            expected: p.qty, actual: line.qty, impact: round2(Math.abs(line.qty - p.qty) * line.unitPrice),
+            detail: 'Billed ' + line.qty + ' against an ordered ' + p.qty + ' (' + (over ? 'over' : 'under') + ' by ' + Math.abs(line.qty - p.qty) + ').' });
+        }
+      }
+      if (p.unitPrice !== line.unitPrice) {
+        const diffPct = p.unitPrice ? Math.abs(line.unitPrice - p.unitPrice) / p.unitPrice : 1;
+        if (diffPct > priceTol) {
+          discrepancies.push({ type: 'price_mismatch', severity: 'high', line: line.sku || p.sku, expected: p.unitPrice, actual: line.unitPrice,
+            impact: round2(Math.abs(line.unitPrice - p.unitPrice) * line.qty),
+            detail: 'Unit price moved from ' + p.unitPrice + ' to ' + line.unitPrice + ' (' + (diffPct * 100).toFixed(2) + '%), beyond the ' + (priceTol * 100).toFixed(2) + '% tolerance.' });
+        }
+      }
+    }
+
+    po.items.forEach((p, i) => {
+      if (used.has(i)) return;
+      const impact = round2(p.qty * p.unitPrice);
+      discrepancies.push({ type: 'not_invoiced', severity: 'medium', line: p.sku || p.description, expected: 'qty ' + p.qty + ' @ ' + p.unitPrice, actual: '-', impact,
+        detail: 'This ordered line was not billed. Either it was not delivered, or the invoice is incomplete: ' + impact + ' of the order is unaccounted for.' });
+    });
+
+    const skus = {};
+    inv.items.forEach((l) => { const k = (l.sku || l.description).toLowerCase(); skus[k] = (skus[k] || 0) + 1; });
+    Object.entries(skus).filter(([, n]) => n > 1).forEach(([k, n]) => discrepancies.push({ type: 'duplicate_line', severity: 'high', line: k, expected: 1, actual: n, impact: 0,
+      detail: 'The invoice bills this item ' + n + ' times on separate lines.' }));
+
+    const subtotal = round2(inv.items.reduce((s, l) => s + l.qty * l.unitPrice, 0));
+    if (inv.taxRate !== null && inv.total !== null) {
+      const expectedTotal = round2(subtotal * (1 + inv.taxRate));
+      if (Math.abs(expectedTotal - inv.total) > 0.02) {
+        discrepancies.push({ type: 'total_mismatch', severity: 'high', line: '-', expected: expectedTotal, actual: inv.total, impact: round2(Math.abs(expectedTotal - inv.total)),
+          detail: 'Lines plus ' + (inv.taxRate * 100).toFixed(2) + '% tax come to ' + expectedTotal + ', but the invoice states ' + inv.total + '.' });
+      }
+    }
+    if (po.taxRate !== null && inv.taxRate !== null && po.taxRate !== inv.taxRate) {
+      discrepancies.push({ type: 'tax_rate_mismatch', severity: 'high', line: '-', expected: po.taxRate, actual: inv.taxRate,
+        impact: round2(subtotal * Math.abs(inv.taxRate - po.taxRate)), detail: 'The tax rate on the invoice differs from the one on the order.' });
+    }
+
+    const impact = round2(discrepancies.reduce((s, d) => s + (d.impact || 0), 0));
+    const critical = discrepancies.filter((d) => d.severity === 'critical').length;
+    const verdict = discrepancies.length === 0 ? 'match' : critical > 0 ? 'reject' : 'review';
+    const poTotal = round2(po.items.reduce((s, l) => s + l.qty * l.unitPrice, 0));
+    return {
+      verdict, discrepancies, matched, impact, critical,
+      lines: { po: po.items.length, invoice: inv.items.length, matched: matched.length },
+      poTotal, invoiceTotal: round2(subtotal),
+      headline: discrepancies.length === 0
+        ? 'Clean match: ' + inv.items.length + ' invoice line(s) against ' + po.items.length + ' ordered line(s), no difference outside tolerance.'
+        : discrepancies.length + ' discrepancy(ies), ' + critical + ' critical, ' + impact + ' of value in dispute against a ' + poTotal + ' order.',
+    };
+  }
+
+  const PO_SAMPLE = JSON.stringify({
+    number: 'PO-8814', currency: 'EUR', tax_rate: 0.19, date: '2026-11-20',
+    items: [
+      { sku: 'CBL-100', description: 'USB-C cable 2m', qty: 200, unit_price: 4.5 },
+      { sku: 'HUB-220', description: '7-port USB hub', qty: 50, unit_price: 28 },
+      { sku: 'PSU-900', description: '900W power supply', qty: 20, unit_price: 96 },
+    ],
+  }, null, 2);
+
+  const INV_SAMPLE = JSON.stringify({
+    number: 'PO-8814', currency: 'EUR', tax_rate: 0.19, date: '2026-12-01', total: 4982.4,
+    items: [
+      { sku: 'CBL-100', description: 'USB-C cable 2m', qty: 250, unit_price: 4.5 },
+      { sku: 'HUB-220', description: '7 port USB hub', qty: 50, unit_price: 29.5 },
+      { sku: 'MSE-010', description: 'Wireless mouse', qty: 30, unit_price: 12 },
+    ],
+  }, null, 2);
+
+  const INV_CLEAN = JSON.stringify({
+    number: 'PO-8814', currency: 'EUR', tax_rate: 0.19, date: '2026-12-01', total: 5021.8,
+    items: [
+      { sku: 'CBL-100', description: 'USB-C cable 2m', qty: 200, unit_price: 4.5 },
+      { sku: 'HUB-220', description: '7-port USB hub', qty: 50, unit_price: 28 },
+      { sku: 'PSU-900', description: '900W power supply', qty: 20, unit_price: 96 },
+    ],
+  }, null, 2);
+
+  return { meta, parseDoc, compare, similarity, PO_SAMPLE, INV_SAMPLE, INV_CLEAN };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.compare($('po').value, $('inv').value, { priceTolerance: $('ptol').value, qtyTolerance: $('qtol').value }); }
+    catch (e) { $('status').textContent = e.message; $('out').hidden = true; publish({ ok: false, verdict: 'error', summary: e.message }); return; }
+    last = res;
+    $('out').hidden = false;
+    const tone = res.verdict === 'match' ? 'ok' : res.verdict === 'review' ? 'warn' : 'bad';
+    const label = res.verdict === 'match' ? 'MATCH' : res.verdict === 'review' ? 'REVIEW' : 'REJECT';
+    $('status').textContent = res.lines.matched + ' of ' + res.lines.invoice + ' invoice line(s) matched';
+    $('verdict').innerHTML = '<span class="pill ' + tone + '">' + label + '</span> <strong>' + esc(res.headline) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>PO lines</th><th>Invoice lines</th><th>Matched</th><th>PO value</th><th>Invoice value</th><th>In dispute</th></tr>' +
+      '<tr><td>' + res.lines.po + '</td><td>' + res.lines.invoice + '</td><td>' + res.lines.matched + '</td><td>' + money(res.poTotal) + '</td><td>' + money(res.invoiceTotal) + '</td><td><strong>' + money(res.impact) + '</strong></td></tr></table>';
+    $('detail').innerHTML = (res.discrepancies.length
+      ? '<h2>Discrepancies</h2><table><tr><th>Line</th><th>Type</th><th>Severity</th><th>Ordered</th><th>Billed</th><th>Value</th><th>What it means</th></tr>' +
+        res.discrepancies.map((d) => '<tr><td>' + esc(d.line) + '</td><td>' + esc(d.type) + '</td><td><span class="pill ' + (d.severity === 'critical' ? 'bad' : d.severity === 'high' ? 'warn' : 'ok') + '">' + d.severity + '</span></td><td>' + esc(d.expected) + '</td><td>' + esc(d.actual) + '</td><td>' + money(d.impact) + '</td><td>' + esc(d.detail) + '</td></tr>').join('') + '</table>'
+      : '<p>Every billed line matches an ordered line within tolerance.</p>') +
+      (res.matched.length ? '<h2>How lines were matched</h2><table><tr><th>Invoice line</th><th>Order line</th><th>Matched by</th></tr>' +
+        res.matched.map((m) => '<tr><td>' + esc(m.invLine.sku || m.invLine.description) + '</td><td>' + esc(m.poLine.sku || m.poLine.description) + '</td><td>' + esc(m.score) + '</td></tr>').join('') + '</table>' : '');
+    publish({ ok: true, verdict: res.verdict, summary: res.headline });
+  }
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('po').value = CORE.PO_SAMPLE; $('inv').value = CORE.INV_SAMPLE; $('status').textContent = ''; };
+  $('sample2').onclick = () => { $('po').value = CORE.PO_SAMPLE; $('inv').value = CORE.INV_CLEAN; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('invoice-po-report.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['line', 'type', 'severity', 'ordered', 'billed', 'value', 'detail']].concat(last.discrepancies.map((d) => [d.line, d.type, d.severity, d.expected, d.actual, d.impact, d.detail]));
+    download('discrepancies.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  if (location.hash === '#selftest') { $('po').value = CORE.PO_SAMPLE; $('inv').value = CORE.INV_SAMPLE; run(); }
+})();
+</script>
+</body>
+</html>

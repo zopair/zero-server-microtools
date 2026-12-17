@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Offline PII Redactor — zero-server micro-tools 02</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 02</div>
+  <h1>Offline PII Redactor</h1>
+  <p class="lede">Strips emails, phone numbers, card numbers, IBANs, national IDs, IP addresses, keys and tokens out of a document before it goes anywhere near a model. The file is read in this page and never leaves it.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="in">Text to redact — paste it, or open a .txt / .csv / .json / .log file</label>
+    <textarea id="in" spellcheck="false" placeholder="Paste the document, the ticket, the CSV export or the log here."></textarea>
+    <div class="row">
+      <input type="file" id="file" accept=".txt,.csv,.json,.md,.log,.eml,.tsv,text/*">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Redact</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Replacement
+        <select id="style" style="background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace">
+          <option value="token">[EMAIL_1] token</option>
+          <option value="mask">Partial mask</option>
+          <option value="tag">Stable tag</option>
+        </select>
+      </label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="counts"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download redacted text</button><button id="dlmap">Download mapping (CSV)</button><button id="copy">Copy redacted text</button><span id="copied" class="status"></span></div>
+    <h2>Redacted output</h2>
+    <pre id="pre"></pre>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no third-party code, no model. Limits: it finds what a pattern can find — identifiers with a recognisable shape and a valid checksum. It does not recognise personal names, street addresses, free-text medical details or a customer reference that looks like an ordinary word, and it cannot judge whether a sentence is confidential. Read the output before you send it. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '02-offline-pii-redactor', title: 'Offline PII Redactor', version: '1.0.0',
+    summary: 'Finds and replaces personal identifiers and secrets in a document, in the page, with no network.' };
+
+  function luhn(digits) {
+    let sum = 0, alt = false;
+    for (let i = digits.length - 1; i >= 0; i--) {
+      let n = Number(digits[i]);
+      if (alt) { n *= 2; if (n > 9) n -= 9; }
+      sum += n; alt = !alt;
+    }
+    return digits.length >= 13 && sum % 10 === 0;
+  }
+
+  function ibanOk(raw) {
+    const s = raw.replace(/[\s-]/g, '').toUpperCase();
+    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+    const moved = s.slice(4) + s.slice(0, 4);
+    let rem = 0;
+    for (const ch of moved) {
+      const chunk = /[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch;
+      for (const d of chunk) rem = (rem * 10 + Number(d)) % 97;
+    }
+    return rem === 1;
+  }
+
+  function egyptIdOk(s) {
+    if (!/^[23]\d{13}$/.test(s)) return false;
+    const yy = Number(s.slice(1, 3)), mm = Number(s.slice(3, 5)), dd = Number(s.slice(5, 7));
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return false;
+    const year = s[0] === '2' ? 1900 + yy : 2000 + yy;
+    const d = new Date(Date.UTC(year, mm - 1, dd));
+    return d.getUTCFullYear() === year && d.getUTCMonth() === mm - 1 && d.getUTCDate() === dd;
+  }
+
+  function ssnOk(s) {
+    const [a, b, c] = s.split('-');
+    return !(a === '000' || a === '666' || a[0] === '9' || b === '00' || c === '0000');
+  }
+
+  function ipv4Ok(s) {
+    const parts = s.split('.');
+    if (parts.length !== 4) return false;
+    return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+  }
+
+  const digitCount = (s) => (s.match(/\d/g) || []).length;
+  const djb2 = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(16).padStart(8, '0'); };
+
+  // Order matters: the longest, most specific shapes are claimed first.
+  const DETECTORS = [
+    { type: 'private_key', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{20,}?-----END [A-Z ]*PRIVATE KEY-----/g },
+    { type: 'secret', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
+    { type: 'secret', re: /\bsk-[A-Za-z0-9_-]{20,}\b/g },
+    { type: 'secret', re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g },
+    { type: 'secret', re: /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/g },
+    { type: 'secret', re: /\bAIza[0-9A-Za-z_-]{35}\b/g },
+    { type: 'jwt', re: /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g },
+    { type: 'email', re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g },
+    { type: 'card', re: /\b(?:\d[ -]?){12,18}\d\b/g, validate: (m) => luhn(m.replace(/\D/g, '')) },
+    { type: 'iban', re: /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){10,30}\b/g, validate: (m) => ibanOk(m) },
+    { type: 'national_id', re: /\b[23]\d{13}\b/g, validate: (m) => egyptIdOk(m) },
+    { type: 'ssn', re: /\b\d{3}-\d{2}-\d{4}\b/g, validate: (m) => ssnOk(m) },
+    { type: 'ipv4', re: /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, validate: (m) => ipv4Ok(m) },
+    { type: 'ipv6', re: /\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b/g },
+    { type: 'phone', re: /\+\d{1,3}[\s.-]?(?:\d[\s.-]?){6,13}\d\b/g, validate: (m) => digitCount(m) >= 8 && digitCount(m) <= 15 },
+    { type: 'phone', re: /\b01[0125][\s.-]?\d{4}[\s.-]?\d{4}\b/g },
+    { type: 'phone', re: /\b0\d{1,3}[\s.-]\d{3,4}[\s.-]?\d{3,4}\b/g, validate: (m) => digitCount(m) >= 8 },
+  ];
+
+  const MASK = {
+    email: (v) => v[0] + '***@' + v.split('@')[1],
+    card: (v) => '**** **** **** ' + v.replace(/\D/g, '').slice(-4),
+    iban: (v) => v.slice(0, 4) + ' **** ' + v.slice(-4),
+    phone: (v) => '***-***-' + v.replace(/\D/g, '').slice(-3),
+    national_id: (v) => '**********' + v.slice(-4),
+    ssn: (v) => '***-**-' + v.slice(-4),
+    ipv4: (v) => v.split('.').slice(0, 2).join('.') + '.*.*',
+    ipv6: () => '[IPV6]',
+    jwt: () => '[JWT]',
+    private_key: () => '[PRIVATE KEY BLOCK]',
+    secret: (v) => v.slice(0, 4) + '…' + v.slice(-2),
+  };
+
+  function collect(text) {
+    const hits = [];
+    for (const d of DETECTORS) {
+      d.re.lastIndex = 0;
+      let m;
+      while ((m = d.re.exec(text)) !== null) {
+        if (m[0].length === 0) { d.re.lastIndex++; continue; }
+        if (d.validate && !d.validate(m[0])) continue;
+        hits.push({ type: d.type, start: m.index, end: m.index + m[0].length, value: m[0] });
+      }
+    }
+    hits.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+    const kept = [];
+    let cursor = 0;
+    for (const h of hits) {
+      if (h.start < cursor) continue;
+      kept.push(h); cursor = h.end;
+    }
+    return kept;
+  }
+
+  function lineCol(text, index) {
+    const before = text.slice(0, index);
+    const line = before.split('\n').length;
+    return { line, col: index - before.lastIndexOf('\n') };
+  }
+
+  function redact(text, opts = {}) {
+    const style = opts.style || 'token';
+    const hits = collect(text);
+    const counters = {};
+    const byValue = new Map();
+    const mapping = [];
+    let out = '', last = 0;
+    for (const h of hits) {
+      out += text.slice(last, h.start);
+      const key = h.type + '\u0000' + h.value;
+      let token = byValue.get(key);
+      if (!token) {
+        counters[h.type] = (counters[h.type] || 0) + 1;
+        token = style === 'token' ? '[' + h.type.toUpperCase() + '_' + counters[h.type] + ']'
+          : style === 'tag' ? '[' + h.type.toUpperCase() + '_' + djb2(h.value) + ']'
+          : (MASK[h.type] ? MASK[h.type](h.value) : '[' + h.type.toUpperCase() + ']');
+        byValue.set(key, token);
+        mapping.push({ type: h.type, token, value: h.value, count: 0 });
+      }
+      const entry = mapping.find((m) => m.token === token && m.type === h.type);
+      if (entry) entry.count++;
+      const { line, col } = lineCol(text, h.start);
+      out += token;
+      last = h.end;
+      h.token = token; h.line = line; h.col = col;
+    }
+    out += text.slice(last);
+    const counts = {};
+    for (const h of hits) counts[h.type] = (counts[h.type] || 0) + 1;
+    const residual = collect(out);
+    const findings = hits.map((h) => ({ type: h.type, token: h.token, line: h.line, col: h.col, length: h.value.length, preview: h.token }));
+    return { output: out, findings, counts, mapping, residual, hits: hits.length };
+  }
+
+  const SAMPLE = [
+    'Subject: Re: onboarding - account locked',
+    '',
+    'Hi, this is Ahmed from the Cairo office. My work email is a.zaki@nilefreight.example and',
+    'the phone on the account is +20 100 123 4567. Please call me back today.',
+    '',
+    'The card we used for the annual plan ends in 4242: 4111 1111 1111 1111 (exp 04/28).',
+    'The supplier invoice wants an IBAN: DE89370400440532013000, and the portal still shows',
+    'the old IP 10.24.8.11 in the allowlist instead of 192.168.4.20.',
+    '',
+    'Also, the deploy key in the ticket body was leaked:',
+    'sk-live-9f2a1c7b4e8d3a6c5b0e1f7a2d9c4b8e',
+    'and the session token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U',
+    '',
+    'National ID on the contract: 29001011234567.',
+    'Regards,',
+    'Ahmed Zaki',
+  ].join('\n');
+
+  return { meta, luhn, ibanOk, egyptIdOk, ssnOk, ipv4Ok, redact, collect, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    const text = $('in').value;
+    if (!text.trim()) { $('status').textContent = 'Nothing to redact: paste a document or open a file.'; return; }
+    const res = CORE.redact(text, { style: $('style').value });
+    last = res;
+    $('out').hidden = false;
+    const total = res.hits;
+    $('verdict').innerHTML = '<span class="pill ' + (total ? 'ok' : 'warn') + '">' + (total ? total + ' ITEM' + (total === 1 ? '' : 'S') + ' REMOVED' : 'NOTHING FOUND') + '</span> <strong>' +
+      (total ? 'The output below is safe to share as far as this tool can tell.' : 'No identifier with a recognisable shape was found. That is not the same as "no personal data".') + '</strong>';
+    const types = Object.keys(res.counts).sort();
+    $('counts').innerHTML = '<table><tr><th>Type</th><th>Found</th></tr>' +
+      (types.length ? types.map((t) => '<tr><td>' + esc(t) + '</td><td>' + res.counts[t] + '</td></tr>').join('') : '<tr><td colspan="2">-</td></tr>') +
+      '</table>' + (res.residual.length ? '<p><span class="pill bad">RE-CHECK</span> ' + res.residual.length + ' identifier(s) still match a pattern in the output. Do not send it.</p>' : '');
+    $('detail').innerHTML = res.findings.length
+      ? '<h2>Where they were</h2><table><tr><th>Line</th><th>Col</th><th>Type</th><th>Replaced with</th></tr>' +
+        res.findings.map((f) => '<tr><td>' + f.line + '</td><td>' + f.col + '</td><td>' + esc(f.type) + '</td><td>' + esc(f.token) + '</td></tr>').join('') + '</table>'
+      : '';
+    $('pre').textContent = res.output;
+    $('status').textContent = total + ' item(s) removed';
+    publish({ ok: true, verdict: total ? 'redacted' : 'clean', summary: total + ' identifiers across ' + types.length + ' types' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+
+  function download(name, text, type) {
+    const blob = new Blob([text], { type: type || 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('file').onchange = (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { $('in').value = String(r.result); $('status').textContent = f.name + ' loaded (' + f.size + ' bytes)'; };
+    r.readAsText(f);
+  };
+  $('sample').onclick = () => { $('in').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('redacted.txt', last.output); };
+  $('dlmap').onclick = () => {
+    if (!last) return;
+    const rows = [['type', 'token', 'original', 'count']].concat(last.mapping.map((m) => [m.type, m.token, m.value, m.count]));
+    download('redaction-mapping.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  $('copy').onclick = async () => {
+    if (!last) return;
+    try { await navigator.clipboard.writeText(last.output); $('copied').textContent = 'Copied.'; }
+    catch (e) { $('copied').textContent = 'Copy blocked; use the download button.'; }
+  };
+  if (location.hash === '#selftest') { $('in').value = CORE.SAMPLE; run(); }
+})();
+</script>
+</body>
+</html>

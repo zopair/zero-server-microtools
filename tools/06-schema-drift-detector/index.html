@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Schema Drift Detector — zero-server micro-tools 06</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 06</div>
+  <h1>Schema Drift Detector</h1>
+  <p class="lede">Compares what a data shape used to be with what it is now, and says which changes will break a consumer: a removed field, a changed type, a new required field, a narrowed enum.</p>
+</header>
+<main>
+  <section class="card">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div>
+        <label for="a">Baseline — what consumers were built against</label>
+        <textarea id="a" spellcheck="false" style="min-height:200px" placeholder="JSON Schema, a JSON array of records, a CSV header + rows, or CREATE TABLE …"></textarea>
+      </div>
+      <div>
+        <label for="b">Current — what the producer sends now</label>
+        <textarea id="b" spellcheck="false" style="min-height:200px" placeholder="Same format as the baseline."></textarea>
+      </div>
+    </div>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Compare</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:8px 0 0">Accepts JSON Schema, a JSON array of sample records, CSV, or a <code>CREATE TABLE</code> statement on each side. The two sides do not have to use the same format.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no database connection. Limits: it compares shapes, not values, and it infers a shape from samples, so a field that is always null in your sample looks like a null field. It does not read a live database, does not validate data against a schema, and its breaking-change rules are the common ones, not a contract you can enforce in court. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '06-schema-drift-detector', title: 'Schema Drift Detector', version: '1.0.0',
+    summary: 'Compares two data shapes (JSON Schema, sample records, CSV or DDL) and classifies each change as breaking or compatible.' };
+
+  function parseCsvLine(line) {
+    const out = []; let cell = '', q = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) { if (c === '"' && line[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { out.push(cell); cell = ''; }
+      else cell += c;
+    }
+    out.push(cell);
+    return out.map((s) => s.trim());
+  }
+
+  const typeOf = (v) => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'object' ? 'object' : typeof v;
+
+  function inferFromRecords(records) {
+    const fields = {};
+    for (const r of records) {
+      if (!r || typeof r !== 'object') continue;
+      for (const [k, v] of Object.entries(r)) {
+        const t = typeOf(v);
+        if (!fields[k]) fields[k] = { types: new Set(), present: 0, nulls: 0, values: new Set() };
+        const f = fields[k];
+        f.present++;
+        if (t === 'null') f.nulls++; else f.types.add(t);
+        if ((t === 'string' || t === 'number') && f.values.size < 12) f.values.add(v);
+      }
+    }
+    const n = records.length;
+    const out = {};
+    for (const [k, f] of Object.entries(fields)) {
+      const types = [...f.types];
+      out[k] = {
+        type: types.length === 0 ? 'null' : types.length === 1 ? types[0] : 'mixed(' + types.sort().join('|') + ')',
+        required: f.present === n && f.nulls === 0,
+        nullable: f.nulls > 0,
+        enum: types.length === 1 && types[0] === 'string' && f.values.size > 0 && f.values.size <= 12 ? [...f.values].sort() : null,
+      };
+    }
+    return out;
+  }
+
+  function fromJsonSchema(s) {
+    const out = {};
+    const required = new Set(Array.isArray(s.required) ? s.required : []);
+    for (const [k, def] of Object.entries(s.properties || {})) {
+      const t = def.type || (def.enum ? 'string' : 'unknown');
+      out[k] = {
+        type: Array.isArray(t) ? t.join('|') : t,
+        required: required.has(k),
+        nullable: Array.isArray(t) ? t.includes('null') : !!def.nullable,
+        enum: Array.isArray(def.enum) ? def.enum.map(String).sort() : null,
+      };
+    }
+    return out;
+  }
+
+  function fromDdl(text) {
+    const body = text.slice(text.indexOf('(') + 1, text.lastIndexOf(')'));
+    const out = {};
+    for (const raw of body.split(/,\s*\n|,\s*(?=[a-zA-Z_][a-zA-Z0-9_]*\s)/)) {
+      const line = raw.trim().replace(/,$/, '');
+      if (!line || /^(primary|foreign|unique|constraint|check|key)\b/i.test(line)) continue;
+      const m = line.match(/^["`\[]?([a-zA-Z_][a-zA-Z0-9_]*)["`\]]?\s+([a-zA-Z]+(?:\([^)]*\))?)/);
+      if (!m) continue;
+      const [, name, type] = m;
+      out[name] = {
+        type: type.toLowerCase().replace(/\(.*\)/, ''),
+        required: /not\s+null/i.test(line),
+        nullable: !/not\s+null/i.test(line),
+        enum: null,
+      };
+    }
+    return out;
+  }
+
+  function toSchema(text) {
+    const t = text.trim();
+    if (!t) throw new Error('One side is empty.');
+    if (/^create\s+table/i.test(t)) return { format: 'ddl', fields: fromDdl(t) };
+    if (t.startsWith('[')) {
+      let rows;
+      try { rows = JSON.parse(t); } catch (e) { throw new Error('The JSON array does not parse: ' + e.message); }
+      if (!Array.isArray(rows)) throw new Error('Expected a JSON array of records.');
+      return { format: 'records', fields: inferFromRecords(rows) };
+    }
+    if (t.startsWith('{')) {
+      let obj;
+      try { obj = JSON.parse(t); } catch (e) { throw new Error('The JSON does not parse: ' + e.message); }
+      if (obj && obj.properties) return { format: 'jsonschema', fields: fromJsonSchema(obj) };
+      return { format: 'records', fields: inferFromRecords([obj]) };
+    }
+    const lines = t.split(/\r?\n/).filter((l) => l.trim() !== '');
+    if (lines.length < 2) throw new Error('CSV needs a header row and at least one data row.');
+    const header = parseCsvLine(lines[0]);
+    const rows = lines.slice(1).map((l) => {
+      const cells = parseCsvLine(l), o = {};
+      header.forEach((h, i) => { const v = cells[i] === '' ? null : cells[i]; o[h] = v === null ? null : (v !== '' && !isNaN(Number(v)) ? Number(v) : v); });
+      return o;
+    });
+    return { format: 'csv', fields: inferFromRecords(rows) };
+  }
+
+  function compare(aText, bText) {
+    const base = toSchema(aText), cur = toSchema(bText);
+    const changes = [];
+    const names = new Set([...Object.keys(base.fields), ...Object.keys(cur.fields)]);
+    for (const name of [...names].sort()) {
+      const b = base.fields[name], c = cur.fields[name];
+      if (!c && b) changes.push({ kind: 'removed', field: name, before: b.type, after: null, breaking: true, why: 'A consumer reading this field will get nothing.' });
+      else if (c && !b) changes.push({ kind: 'added', field: name, before: null, after: c.type, breaking: !!c.required, why: c.required ? 'A new required field: producers of old payloads now fail validation.' : 'A new optional field: consumers that ignore unknown fields are unaffected.' });
+      else if (b && c) {
+        if (b.type !== c.type) changes.push({ kind: 'type_changed', field: name, before: b.type, after: c.type, breaking: true, why: 'A value of the new type can break parsing, comparison or storage.' });
+        if (!b.required && c.required) changes.push({ kind: 'required_added', field: name, before: 'optional', after: 'required', breaking: true, why: 'Payloads that omitted this field now fail validation.' });
+        if (b.required && !c.required) changes.push({ kind: 'required_removed', field: name, before: 'required', after: 'optional', breaking: false, why: 'Consumers must now handle a missing value.' });
+        if (b.nullable && !c.nullable) changes.push({ kind: 'nullable_removed', field: name, before: 'nullable', after: 'not nullable', breaking: true, why: 'A null that used to be legal is now invalid.' });
+        if (!b.nullable && c.nullable) changes.push({ kind: 'nullable_added', field: name, before: 'not nullable', after: 'nullable', breaking: false, why: 'Consumers must handle null.' });
+        if (b.enum && c.enum) {
+          const removed = b.enum.filter((v) => !c.enum.includes(v));
+          const added = c.enum.filter((v) => !b.enum.includes(v));
+          if (removed.length) changes.push({ kind: 'enum_narrowed', field: name, before: b.enum.join('|'), after: c.enum.join('|'), breaking: true, why: 'Values that were valid are gone: ' + removed.join(', ') + '.' });
+          if (added.length) changes.push({ kind: 'enum_widened', field: name, before: b.enum.join('|'), after: c.enum.join('|'), breaking: false, why: 'New values appear: ' + added.join(', ') + '. A strict consumer may reject them.' });
+        }
+      }
+    }
+    const breaking = changes.filter((c) => c.breaking);
+    const compatible = changes.filter((c) => !c.breaking);
+    const checklist = breaking.map((c) => {
+      const action = c.kind === 'removed' ? 'Find every consumer of "' + c.field + '" and migrate it before the producer drops it, or keep the field and deprecate it.'
+        : c.kind === 'type_changed' ? 'Add a converter for "' + c.field + '" (' + c.before + ' to ' + c.after + ') and version the endpoint.'
+        : c.kind === 'required_added' ? 'Backfill "' + c.field + '" for existing producers, or make it optional with a default.'
+        : c.kind === 'enum_narrowed' ? 'Check stored values against the new list for "' + c.field + '" and migrate the removed ones.'
+        : 'Update consumers of "' + c.field + '" to reject null before the producer stops sending it.';
+      return { field: c.field, change: c.kind, action };
+    });
+    const verdict = breaking.length === 0 ? 'compatible' : 'breaking';
+    return {
+      formats: { baseline: base.format, current: cur.format },
+      fields: { baseline: Object.keys(base.fields).length, current: Object.keys(cur.fields).length },
+      changes, breaking: breaking.length, compatible: compatible.length, checklist, verdict,
+      headline: changes.length === 0 ? 'No drift: both sides describe the same fields with the same types and requirements.'
+        : breaking.length === 0 ? compatible.length + ' compatible change(s), nothing breaks a consumer.'
+        : breaking.length + ' breaking change(s) and ' + compatible.length + ' compatible one(s) between ' + Object.keys(base.fields).length + ' and ' + Object.keys(cur.fields).length + ' fields.',
+    };
+  }
+
+  const SAMPLE_A = JSON.stringify({
+    type: 'object',
+    required: ['invoice_id', 'amount', 'currency', 'status'],
+    properties: {
+      invoice_id: { type: 'string' }, amount: { type: 'number' }, currency: { type: 'string', enum: ['EUR', 'USD', 'GBP'] },
+      status: { type: 'string', enum: ['open', 'paid', 'void'] }, issued_at: { type: 'string' }, customer_ref: { type: 'string' },
+    },
+  }, null, 2);
+
+  const SAMPLE_B = JSON.stringify({
+    type: 'object',
+    required: ['invoice_id', 'amount', 'currency', 'status', 'tax_id'],
+    properties: {
+      invoice_id: { type: 'string' }, amount: { type: 'string' }, currency: { type: 'string', enum: ['EUR', 'USD'] },
+      status: { type: 'string', enum: ['open', 'paid', 'void', 'disputed'] }, issued_at: { type: 'string' }, tax_id: { type: 'string' },
+    },
+  }, null, 2);
+
+  return { meta, toSchema, compare, fromDdl, inferFromRecords, SAMPLE_A, SAMPLE_B };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.compare($('a').value, $('b').value); }
+    catch (e) { $('status').textContent = 'Cannot read one side: ' + e.message; $('out').hidden = true; publish({ ok: false, verdict: 'error', summary: e.message }); return; }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.formats.baseline + ' vs ' + res.formats.current;
+    $('verdict').innerHTML = '<span class="pill ' + (res.verdict === 'compatible' ? 'ok' : 'bad') + '">' + (res.verdict === 'compatible' ? 'COMPATIBLE' : 'BREAKING') + '</span> <strong>' + esc(res.headline) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Fields before</th><th>Fields now</th><th>Breaking</th><th>Compatible</th></tr><tr><td>' + res.fields.baseline + '</td><td>' + res.fields.current + '</td><td>' + res.breaking + '</td><td>' + res.compatible + '</td></tr></table>';
+    let html = '';
+    if (res.changes.length) html += '<h2>Changes</h2><table><tr><th>Field</th><th>Change</th><th>Before</th><th>After</th><th>Breaking</th><th>Why</th></tr>' +
+      res.changes.map((c) => '<tr><td>' + esc(c.field) + '</td><td>' + esc(c.kind) + '</td><td>' + esc(c.before === null ? '-' : c.before) + '</td><td>' + esc(c.after === null ? '-' : c.after) + '</td><td><span class="pill ' + (c.breaking ? 'bad' : 'ok') + '">' + (c.breaking ? 'yes' : 'no') + '</span></td><td>' + esc(c.why) + '</td></tr>').join('') + '</table>';
+    if (res.checklist.length) html += '<h2>Migration checklist</h2><ol>' + res.checklist.map((c) => '<li><strong>' + esc(c.field) + '</strong> (' + esc(c.change) + '): ' + esc(c.action) + '</li>').join('') + '</ol>';
+    $('detail').innerHTML = html || '<p>No drift.</p>';
+    publish({ ok: true, verdict: res.verdict, summary: res.headline });
+  }
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+
+  $('sample').onclick = () => { $('a').value = CORE.SAMPLE_A; $('b').value = CORE.SAMPLE_B; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => {
+    if (!last) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2)], { type: 'application/json' }));
+    a.download = 'schema-drift-report.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  if (location.hash === '#selftest') { $('a').value = CORE.SAMPLE_A; $('b').value = CORE.SAMPLE_B; run(); }
+})();
+</script>
+</body>
+</html>

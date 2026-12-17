@@ -1,0 +1,37 @@
+ZOPAIR ZERO-SERVER MICRO-TOOLS
+==============================
+
+Copyright (c) 2026 ALY HUSSEIN ZOPAIR - علي حسين زبير. All rights reserved.
+
+Original project concept, architecture, research direction and implementation:
+ALY HUSSEIN ZOPAIR - علي حسين زبير.
+
+License status
+--------------
+This repository is proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR - علي حسين
+زبير. All rights reserved. Publication grants no license: no use, copying,
+modification, sublicensing or distribution is permitted without a written
+license from the copyright holder.
+
+LICENSE holds the operative notice. LICENSING.md describes the commercial and
+evaluation routes; a signed written agreement governs any license, and that file
+is a description, not an offer or a contract.
+
+Third-party material
+--------------------
+- Runtime dependencies: none. Every tool is a single HTML file that uses only
+  features built into the browser (HTML, CSS, JavaScript, the File API and
+  Blob downloads). No library, font, icon set, analytics script or CDN is
+  loaded, and no network request is made at runtime.
+- Development dependencies: none. The test runner is the Node.js built-in
+  `node:test` module; the render check drives a locally installed Chrome in
+  headless mode. Neither is shipped to users.
+- CI actions used by the workflow in this repository: actions/checkout and
+  actions/setup-node (MIT). No paid service, hosted model, scanner or third
+  party API is used anywhere in the build or the tests.
+- Test fixtures are synthetic. No customer data, real credential, real invoice
+  or third-party dataset is included in this repository.
+- The cryptographic primitives in tool 01 (SHA-256 and HMAC-SHA256) are original
+  implementations of the published FIPS 180-4 and RFC 2104 algorithms, written
+  for this repository and checked against the standard test vectors in the test
+  suite. No third-party crypto code is vendored.

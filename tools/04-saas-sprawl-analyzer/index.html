@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>SaaS Sprawl & Duplicate Subscription Analyzer — zero-server micro-tools 04</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 04</div>
+  <h1>SaaS Sprawl &amp; Duplicate Subscription Analyzer</h1>
+  <p class="lede">Takes the subscription export nobody wants to read and finds the money in it: the same vendor bought twice, seats nobody has logged into, tools that do the same job, and renewals that are about to charge.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="csv">Subscription export — CSV, one row per subscription</label>
+    <textarea id="csv" spellcheck="false" style="min-height:190px"></textarea>
+    <p class="status" style="margin:8px 0 0">Columns: <code>vendor, plan, category, seats, monthly_cost, billing_cycle, owner, last_login_days, renewal_date, status</code>. <code>monthly_cost</code> is the cost per month whatever the cycle. Dates are <code>YYYY-MM-DD</code>.</p>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Analyze</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Today<input id="today" type="date" style="width:150px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Renewal window (days)<input id="window" type="number" min="1" max="365" value="60" style="width:80px"></label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button><button id="dlcsv">Download findings (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no connector. Limits: it reasons only from the export you give it. It cannot see usage it was not told about, so "unused" means "the last_login_days column says so", not "verified unused". Vendor matching is name-based and will miss the same product sold under a different brand. Savings are an estimate before negotiation, refunds and contractual notice periods. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '04-saas-sprawl-analyzer', title: 'SaaS Sprawl & Duplicate Subscription Analyzer', version: '1.0.0',
+    summary: 'Finds duplicate vendors, overlapping categories, idle seats and near-term renewals in a subscription export, and prices them.' };
+
+  const COLUMNS = ['vendor', 'plan', 'category', 'seats', 'monthly_cost', 'billing_cycle', 'owner', 'last_login_days', 'renewal_date', 'status'];
+
+  function parseCsv(text) {
+    const rows = []; let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+
+  const num = (v, d = 0) => { const n = Number(String(v).replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : d; };
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  function normalizeVendor(name) {
+    return String(name).toLowerCase()
+      .replace(/[.,]/g, ' ')
+      .replace(/\b(inc|incorporated|ltd|limited|llc|gmbh|plc|corp|corporation|co|sa|bv|ag|the)\b/g, ' ')
+      .replace(/\b(software|technologies|technology|cloud|app|apps|hq|io|ai|com|labs|group)\b/g, ' ')
+      .replace(/[^a-z0-9]+/g, '')
+      .trim();
+  }
+
+  function parseRows(text) {
+    const rows = parseCsv(text);
+    if (rows.length < 1) throw new Error('The export needs a header row.');
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = {};
+    COLUMNS.forEach((c) => { idx[c] = header.indexOf(c); });
+    for (const c of ['vendor', 'monthly_cost']) if (idx[c] < 0) throw new Error('Missing column "' + c + '". Expected: ' + COLUMNS.join(', ') + '.');
+    return rows.slice(1).map((r, i) => {
+      const get = (c) => (idx[c] >= 0 ? String(r[idx[c]] || '').trim() : '');
+      return {
+        line: i + 2,
+        vendor: get('vendor') || 'unnamed vendor',
+        plan: get('plan'),
+        category: get('category').toLowerCase(),
+        seats: num(get('seats'), 0),
+        monthlyCost: num(get('monthly_cost'), 0),
+        cycle: (get('billing_cycle') || 'monthly').toLowerCase(),
+        owner: get('owner'),
+        lastLoginDays: idx.last_login_days >= 0 && get('last_login_days') !== '' ? num(get('last_login_days'), 0) : null,
+        renewal: get('renewal_date'),
+        status: (get('status') || 'active').toLowerCase(),
+      };
+    });
+  }
+
+  const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+
+  function analyze(text, opts = {}) {
+    const today = opts.today || '2026-01-01';
+    const windowDays = Math.max(1, num(opts.window, 60));
+    const idleAfter = num(opts.idleAfter, 90);
+    const rows = parseRows(text).filter((r) => r.status !== 'cancelled');
+
+    const byVendor = new Map();
+    for (const r of rows) {
+      const key = normalizeVendor(r.vendor) || r.vendor.toLowerCase();
+      if (!byVendor.has(key)) byVendor.set(key, []);
+      byVendor.get(key).push(r);
+    }
+
+    const duplicates = [];
+    for (const [key, list] of byVendor) {
+      if (list.length > 1) {
+        const sorted = list.slice().sort((a, b) => b.monthlyCost - a.monthlyCost);
+        const keep = sorted[0];
+        const extra = sorted.slice(1);
+        duplicates.push({
+          vendor: keep.vendor, key, entries: list.length,
+          monthly: round2(list.reduce((s, r) => s + r.monthlyCost, 0)),
+          overlap: round2(extra.reduce((s, r) => s + r.monthlyCost, 0)),
+          detail: list.map((r) => r.vendor + ' / ' + (r.plan || 'no plan') + ' / ' + r.owner + ' / $' + r.monthlyCost + ' per month'),
+          lines: list.map((r) => r.line),
+        });
+      }
+    }
+
+    const byCategory = new Map();
+    for (const r of rows) {
+      if (!r.category) continue;
+      if (!byCategory.has(r.category)) byCategory.set(r.category, new Map());
+      const m = byCategory.get(r.category);
+      const key = normalizeVendor(r.vendor);
+      if (!m.has(key)) m.set(key, []);
+      m.get(key).push(r);
+    }
+    const overlaps = [];
+    for (const [category, vendors] of byCategory) {
+      if (vendors.size > 1) {
+        const list = [...vendors.values()].map((rs) => rs[0]);
+        overlaps.push({
+          category, vendors: list.map((r) => r.vendor),
+          monthly: round2(list.reduce((s, r) => s + r.monthlyCost, 0)),
+          smallest: round2(Math.min(...list.map((r) => r.monthlyCost))),
+        });
+      }
+    }
+
+    const idle = rows.filter((r) => r.lastLoginDays !== null && r.lastLoginDays >= idleAfter && r.seats > 0)
+      .map((r) => ({ ...r, waste: round2(r.monthlyCost), perSeat: r.seats ? round2(r.monthlyCost / r.seats) : 0 }));
+
+    const renewals = rows.filter((r) => r.renewal && daysBetween(today, r.renewal) >= 0 && daysBetween(today, r.renewal) <= windowDays)
+      .map((r) => ({ ...r, inDays: daysBetween(today, r.renewal) }))
+      .sort((a, b) => a.inDays - b.inDays);
+
+    const pastDue = rows.filter((r) => r.renewal && daysBetween(today, r.renewal) < 0).map((r) => ({ ...r, inDays: daysBetween(today, r.renewal) }));
+
+    const monthlyTotal = round2(rows.reduce((s, r) => s + r.monthlyCost, 0));
+    const annualTotal = round2(monthlyTotal * 12);
+    const duplicateWaste = round2(duplicates.reduce((s, d) => s + d.overlap, 0));
+    const idleWaste = round2(idle.reduce((s, r) => s + r.waste, 0));
+    const savings = round2(duplicateWaste + idleWaste);
+
+    const findings = [];
+    duplicates.forEach((d) => findings.push({ severity: 'high', type: 'duplicate_vendor', detail: d.vendor + ': ' + d.entries + ' subscriptions, $' + d.overlap + '/month is duplicated (' + d.detail.join('; ') + ')' }));
+    idle.forEach((r) => findings.push({ severity: 'high', type: 'idle_seat', detail: r.vendor + ': no login for ' + r.lastLoginDays + ' days, $' + r.waste + '/month for ' + r.seats + ' seat(s), owner ' + (r.owner || 'unassigned') }));
+    overlaps.forEach((o) => findings.push({ severity: 'medium', type: 'category_overlap', detail: o.category + ': ' + o.vendors.join(', ') + ' do the same job, $' + o.monthly + '/month combined; the smallest is $' + o.smallest + '/month' }));
+    renewals.forEach((r) => findings.push({ severity: r.inDays <= 14 ? 'high' : 'medium', type: 'renewal_soon', detail: r.vendor + ' renews in ' + r.inDays + ' day(s) on ' + r.renewal + ' for $' + r.monthlyCost + '/month, owner ' + (r.owner || 'unassigned') }));
+    pastDue.forEach((r) => findings.push({ severity: 'low', type: 'renewal_passed', detail: r.vendor + ' renewal date ' + r.renewal + ' is in the past by ' + Math.abs(r.inDays) + ' day(s); the export may be stale' }));
+
+    return {
+      rows: rows.length, monthlyTotal, annualTotal, duplicateWaste, idleWaste, savings,
+      savingsPct: monthlyTotal ? round2((savings / monthlyTotal) * 100) : 0,
+      duplicates, overlaps, idle, renewals, pastDue, findings,
+      headline: rows.length === 0 ? 'No active subscriptions in the export.'
+        : '$' + monthlyTotal.toLocaleString('en-US') + '/month ($' + annualTotal.toLocaleString('en-US') + '/year) across ' + rows.length + ' subscriptions. $' + savings.toLocaleString('en-US') + '/month is addressable now, ' + (monthlyTotal ? Math.round(100 * savings / monthlyTotal) : 0) + '% of the bill.',
+    };
+  }
+
+  const SAMPLE = [
+    'vendor,plan,category,seats,monthly_cost,billing_cycle,owner,last_login_days,renewal_date,status',
+    'Acme Cloud Inc,Team,storage,40,480,monthly,ops,3,2027-01-09,active',
+    'acme cloud,Team (duplicate),storage,40,480,monthly,marketing,120,2027-01-09,active',
+    'Zoom,Pro,video,25,375,monthly,sales,2,2026-12-24,active',
+    'MeetSphere,Business,video,25,300,annual,hr,150,2026-12-30,active',
+    'Notion,Plus,docs,60,600,monthly,product,1,2027-02-01,active',
+    'Confluence,Standard,docs,60,330,monthly,engineering,4,2026-12-19,active',
+    'Datadog,Pro,observability,12,900,monthly,platform,0,2027-01-15,active',
+    'OldCRM,Starter,crm,8,160,monthly,sales,240,2026-12-28,active',
+    'Slack,Business+,chat,120,1500,monthly,it,0,2027-03-01,active',
+  ].join('\n');
+
+  return { meta, COLUMNS, parseCsv, parseRows, normalizeVendor, analyze, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.analyze($('csv').value, { today: $('today').value, window: $('window').value }); }
+    catch (e) { $('status').textContent = 'Check the export: ' + e.message; $('out').hidden = true; publish({ ok: false, verdict: 'error', summary: e.message }); return; }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.rows + ' active subscription(s)';
+    $('verdict').innerHTML = '<span class="pill ' + (res.savings > 0 ? 'warn' : 'ok') + '">' + (res.savings > 0 ? 'SPRAWL FOUND' : 'NO OBVIOUS WASTE') + '</span> <strong>' + esc(res.headline) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Monthly</th><th>Annual</th><th>Duplicate spend</th><th>Idle spend</th><th>Addressable</th></tr>' +
+      '<tr><td>' + money(res.monthlyTotal) + '</td><td>' + money(res.annualTotal) + '</td><td>' + money(res.duplicateWaste) + '</td><td>' + money(res.idleWaste) + '</td><td><strong>' + money(res.savings) + ' (' + res.savingsPct + '%)</strong></td></tr></table>';
+    let html = '';
+    if (res.duplicates.length) html += '<h2>Same vendor, more than once</h2><table><tr><th>Vendor</th><th>Subscriptions</th><th>Monthly</th><th>Duplicated</th><th>Detail</th></tr>' +
+      res.duplicates.map((d) => '<tr><td>' + esc(d.vendor) + '</td><td>' + d.entries + '</td><td>' + money(d.monthly) + '</td><td>' + money(d.overlap) + '</td><td>' + esc(d.detail.join(' · ')) + '</td></tr>').join('') + '</table>';
+    if (res.idle.length) html += '<h2>Seats nobody uses</h2><table><tr><th>Vendor</th><th>Seats</th><th>Last login (days)</th><th>Owner</th><th>Monthly</th></tr>' +
+      res.idle.map((r) => '<tr><td>' + esc(r.vendor) + '</td><td>' + r.seats + '</td><td>' + r.lastLoginDays + '</td><td>' + esc(r.owner || '-') + '</td><td>' + money(r.waste) + '</td></tr>').join('') + '</table>';
+    if (res.overlaps.length) html += '<h2>Two tools, one job</h2><table><tr><th>Category</th><th>Vendors</th><th>Combined monthly</th><th>Smallest</th></tr>' +
+      res.overlaps.map((o) => '<tr><td>' + esc(o.category) + '</td><td>' + esc(o.vendors.join(', ')) + '</td><td>' + money(o.monthly) + '</td><td>' + money(o.smallest) + '</td></tr>').join('') + '</table>';
+    if (res.renewals.length) html += '<h2>Renewing inside the window</h2><table><tr><th>Vendor</th><th>Renews in</th><th>Date</th><th>Monthly</th><th>Owner</th></tr>' +
+      res.renewals.map((r) => '<tr><td>' + esc(r.vendor) + '</td><td>' + r.inDays + ' days</td><td>' + r.renewal + '</td><td>' + money(r.monthlyCost) + '</td><td>' + esc(r.owner || '-') + '</td></tr>').join('') + '</table>';
+    if (!html) html = '<p>Nothing to flag: no duplicate vendor, no idle seat, no category overlap and no renewal inside the window.</p>';
+    $('detail').innerHTML = html;
+    publish({ ok: true, verdict: res.savings > 0 ? 'sprawl' : 'clean', summary: res.headline });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('today').value = new Date().toISOString().slice(0, 10);
+  $('csv').value = CORE.SAMPLE;
+  $('sample').onclick = () => { $('csv').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('saas-sprawl-report.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['severity', 'type', 'detail']].concat(last.findings.map((f) => [f.severity, f.type, f.detail]));
+    download('saas-findings.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  if (location.hash === '#selftest') { $('today').value = '2026-12-17'; run(); }
+})();
+</script>
+</body>
+</html>

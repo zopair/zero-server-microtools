@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>EU AI Act Compliance Readiness Scorecard — zero-server micro-tools 10</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 10</div>
+  <h1>EU AI Act Compliance Readiness Scorecard</h1>
+  <p class="lede">Answers a short questionnaire about a system, classifies its risk tier, lists the obligations that follow with their article references, and scores how much of the evidence already exists.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="in">Questionnaire — JSON</label>
+    <textarea id="in" spellcheck="false" style="min-height:250px"></textarea>
+    <div class="row">
+      <button id="sample">Load example (high-risk)</button>
+      <button id="sample2">Load example (chatbot)</button>
+      <button id="run" class="primary">Score readiness</button>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download scorecard (JSON)</button><button id="dlmd">Download scorecard (Markdown)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no legal database. Limits: this is a readiness aid, not legal advice. It maps your answers to a fixed set of obligations from Regulation (EU) 2024/1689 and cannot tell you whether your system is in scope, whether an exception applies, or how a supervisory authority will read it. Article references are indicative and must be checked against the current consolidated text. A qualified person must review any conclusion before it is relied on. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '10-eu-ai-act-scorecard', title: 'EU AI Act Compliance Readiness Scorecard', version: '1.0.0',
+    summary: 'Classifies a system into an EU AI Act risk tier, lists the obligations that follow and scores the evidence already in place.' };
+
+  const PROHIBITED = {
+    social_scoring: 'social scoring of people by public or private actors (Article 5(1)(c))',
+    manipulative: 'manipulative or deceptive techniques that distort behaviour and cause harm (Article 5(1)(a))',
+    exploit_vulnerability: 'exploiting a vulnerability of age, disability or social situation (Article 5(1)(b))',
+    biometric_categorisation: 'biometric categorisation of sensitive attributes (Article 5(1)(g))',
+    emotion_workplace: 'emotion recognition in the workplace or in education (Article 5(1)(f))',
+    rbi_scraping: 'untargeted scraping of facial images to build a database (Article 5(1)(e))',
+    predictive_policing: 'individual predictive policing based on profiling (Article 5(1)(d))',
+  };
+  const HIGH_RISK_DOMAINS = {
+    biometrics: 'biometric identification and categorisation',
+    critical_infrastructure: 'management of critical infrastructure',
+    education: 'education and vocational training',
+    employment: 'employment, worker management and recruitment',
+    essential_services: 'access to essential public and private services, including creditworthiness',
+    law_enforcement: 'law enforcement',
+    migration: 'migration, asylum and border control',
+    justice: 'administration of justice and democratic processes',
+  };
+
+  const OBLIGATIONS = [
+    { id: 'art5', ref: 'Article 5', title: 'Prohibited practices', tier: 'prohibited', field: null,
+      evidence: 'A written determination that none of the prohibited practices applies' },
+    { id: 'art9', ref: 'Article 9', title: 'Risk management system', tier: 'high', field: 'risk_management',
+      evidence: 'A risk management file with identified risks, mitigations and residual risk accepted by a named owner' },
+    { id: 'art10', ref: 'Article 10', title: 'Data and data governance', tier: 'high', field: 'data_governance',
+      evidence: 'Dataset documentation: provenance, labelling rules, bias examination, representativeness' },
+    { id: 'art11', ref: 'Article 11', title: 'Technical documentation', tier: 'high', field: 'technical_documentation',
+      evidence: 'Annex IV technical documentation set, versioned with the system' },
+    { id: 'art12', ref: 'Article 12', title: 'Record-keeping and logging', tier: 'high', field: 'logging',
+      evidence: 'Automatic event logs retained for the declared period, with traceability to the model version' },
+    { id: 'art13', ref: 'Article 13', title: 'Instructions for use', tier: 'high', field: 'instructions',
+      evidence: 'Instructions covering intended purpose, accuracy, known limits and human oversight measures' },
+    { id: 'art14', ref: 'Article 14', title: 'Human oversight', tier: 'high', field: 'human_oversight',
+      evidence: 'A described oversight measure with the authority, information and ability to intervene, plus who exercises it' },
+    { id: 'art15', ref: 'Article 15', title: 'Accuracy, robustness and cybersecurity', tier: 'high', field: 'accuracy_robustness',
+      evidence: 'Accuracy metrics on the declared population, robustness tests, and a security assessment' },
+    { id: 'art43', ref: 'Article 43', title: 'Conformity assessment', tier: 'high', field: 'conformity_assessment',
+      evidence: 'A completed conformity assessment with the procedure followed and the result' },
+    { id: 'art48', ref: 'Article 48', title: 'CE marking', tier: 'high', field: 'ce_marking',
+      evidence: 'CE marking affixed and the EU declaration of conformity drawn up' },
+    { id: 'art49', ref: 'Article 49', title: 'Registration in the EU database', tier: 'high', field: 'registration',
+      evidence: 'Registration entry in the EU database for high-risk systems' },
+    { id: 'art72', ref: 'Article 72', title: 'Post-market monitoring', tier: 'high', field: 'post_market',
+      evidence: 'A monitoring plan and the reports it produces' },
+    { id: 'art73', ref: 'Article 73', title: 'Serious incident reporting', tier: 'high', field: 'incident_reporting',
+      evidence: 'An incident process with the reporting route, owners and timelines' },
+    { id: 'art27', ref: 'Article 27', title: 'Fundamental rights impact assessment (deployers)', tier: 'deployer_high', field: 'fria',
+      evidence: 'A completed FRIA covering affected groups, risks and mitigation, notified to the market surveillance authority' },
+    { id: 'art50a', ref: 'Article 50(1)', title: 'Disclosure that a person is interacting with an AI system', tier: 'limited', field: 'transparency_disclosure',
+      evidence: 'The disclosure as it appears to the user, and where it appears' },
+    { id: 'art50b', ref: 'Article 50(2)', title: 'Machine-readable marking of synthetic content', tier: 'limited', field: 'content_marking',
+      evidence: 'The marking mechanism and a sample of marked output' },
+    { id: 'art53', ref: 'Article 53', title: 'General-purpose AI model obligations', tier: 'gpai', field: 'gpai_documentation',
+      evidence: 'Model documentation, training data summary, copyright policy and a summary of training content' },
+    { id: 'art4', ref: 'Article 4', title: 'AI literacy of staff', tier: 'any', field: 'ai_literacy',
+      evidence: 'A training record showing the people operating the system were trained to an appropriate level' },
+    { id: 'art26', ref: 'Article 26', title: 'Deployer duties: use per instructions, monitoring, logs', tier: 'deployer_any', field: 'deployer_duties',
+      evidence: 'A record that the system is used as instructed, with monitoring assigned and logs kept' },
+  ];
+
+  function score(answers) {
+    if (!answers || typeof answers !== 'object') throw new Error('The input must be a JSON object.');
+    const a = answers;
+    const prohibited = Array.isArray(a.prohibited_practices) ? a.prohibited_practices.filter((p) => PROHIBITED[p]) : [];
+    const domain = a.high_risk_domain && a.high_risk_domain !== 'none' ? a.high_risk_domain : null;
+    const highRisk = prohibited.length === 0 && (!!a.safety_component || !!domain);
+    const limited = !!(a.interacts_with_people || a.generates_synthetic_content);
+    const gpai = !!a.gpai;
+    const role = a.role || 'provider';
+
+    const tier = prohibited.length ? 'prohibited' : highRisk ? 'high-risk' : limited ? 'limited-risk' : 'minimal-risk';
+    const obligations = OBLIGATIONS.map((o) => {
+      let applies = false, why = '';
+      if (o.tier === 'prohibited') { applies = prohibited.length > 0; why = applies ? 'The declared practices are prohibited: ' + prohibited.map((p) => PROHIBITED[p]).join('; ') + '.' : 'No prohibited practice declared.'; }
+      else if (o.tier === 'high') { applies = highRisk; why = highRisk ? (a.safety_component ? 'The system is a safety component of a product covered by Annex I.' : 'The system is used in a high-risk area: ' + (HIGH_RISK_DOMAINS[domain] || domain) + '.') : 'Not a high-risk system on these answers.'; }
+      else if (o.tier === 'deployer_high') { applies = highRisk && role === 'deployer' && !!a.public_body; why = applies ? 'A public body deploying a high-risk system must run a fundamental rights impact assessment.' : 'Applies only to public-body deployers of high-risk systems.'; }
+      else if (o.tier === 'limited') { applies = limited; why = limited ? (o.field === 'transparency_disclosure' ? 'The system interacts with people, who must be told.' : 'The system generates synthetic content, which must be marked.') : 'No transparency trigger declared.'; }
+      else if (o.tier === 'gpai') { applies = gpai; why = gpai ? 'A general-purpose model is involved, which carries its own obligations.' : 'No general-purpose model declared.'; }
+      else if (o.tier === 'deployer_any') { applies = role === 'deployer'; why = role === 'deployer' ? 'A deployer has its own duties under Article 26.' : 'Applies to deployers.'; }
+      else if (o.tier === 'any') { applies = true; why = 'Applies to anyone operating an AI system in the EU.'; }
+      const met = applies ? !!a[o.field] : null;
+      return { ...o, applies, why, met, evidence: o.evidence };
+    });
+
+    const applicable = obligations.filter((o) => o.applies);
+    const met = applicable.filter((o) => o.met === true);
+    const gaps = applicable.filter((o) => o.met !== true);
+    const readiness = applicable.length ? Math.round((met.length / applicable.length) * 100) : 100;
+    const nextActions = gaps.map((g) => ({ ref: g.ref, title: g.title, action: 'Produce or link: ' + g.evidence }));
+
+    const headline = tier === 'prohibited'
+      ? 'Prohibited: this system cannot be placed on the EU market as described. ' + prohibited.length + ' prohibited practice(s) declared.'
+      : tier + ': ' + applicable.length + ' obligation(s) apply, ' + met.length + ' with evidence in place, ' + gaps.length + ' open. Readiness ' + readiness + '%.';
+
+    return { tier, role, highRisk, limited, gpai, prohibited, domain, obligations, applicable: applicable.length, met: met.length, gaps, readiness, nextActions, headline,
+      disclaimer: 'Readiness aid only, not legal advice. Article references are indicative; check the current consolidated text and take qualified advice before relying on this.' };
+  }
+
+  const SAMPLE = JSON.stringify({
+    role: 'provider', eu_market: true, safety_component: false, high_risk_domain: 'employment',
+    prohibited_practices: [], interacts_with_people: false, generates_synthetic_content: false, gpai: false,
+    risk_management: true, data_governance: false, technical_documentation: true, logging: false, instructions: true,
+    human_oversight: true, accuracy_robustness: false, conformity_assessment: false, ce_marking: false,
+    registration: false, post_market: false, incident_reporting: true, ai_literacy: true, deployer_duties: false, fria: false,
+  }, null, 2);
+
+  const SAMPLE_CHAT = JSON.stringify({
+    role: 'deployer', eu_market: true, safety_component: false, high_risk_domain: 'none',
+    prohibited_practices: [], interacts_with_people: true, generates_synthetic_content: true, gpai: true,
+    risk_management: false, data_governance: false, technical_documentation: false, logging: false, instructions: false,
+    human_oversight: false, accuracy_robustness: false, conformity_assessment: false, ce_marking: false,
+    registration: false, post_market: false, incident_reporting: false, ai_literacy: true, deployer_duties: true,
+    transparency_disclosure: true, content_marking: false, gpai_documentation: false, fria: false,
+  }, null, 2);
+
+  return { meta, score, PROHIBITED, HIGH_RISK_DOMAINS, OBLIGATIONS, SAMPLE, SAMPLE_CHAT };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.score(JSON.parse($('in').value)); }
+    catch (e) { $('status').textContent = 'Cannot score: ' + e.message; $('out').hidden = true; publish({ ok: false, verdict: 'error', summary: e.message }); return; }
+    last = res;
+    $('out').hidden = false;
+    const tone = res.tier === 'prohibited' ? 'bad' : res.readiness >= 80 ? 'ok' : res.readiness >= 40 ? 'warn' : 'bad';
+    $('status').textContent = res.applicable + ' obligation(s) apply';
+    $('verdict').innerHTML = '<span class="pill ' + tone + '">' + res.tier.toUpperCase() + '</span> <strong>' + esc(res.headline) + '</strong>';
+    $('summary').innerHTML = '<div style="height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0 4px"><div style="height:100%;width:' + res.readiness + '%;background:var(--' + (tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : 'bad') + ')"></div></div>' +
+      '<table><tr><th>Risk tier</th><th>Role</th><th>Obligations</th><th>Evidence in place</th><th>Open</th><th>Readiness</th></tr>' +
+      '<tr><td>' + res.tier + '</td><td>' + res.role + '</td><td>' + res.applicable + '</td><td>' + res.met + '</td><td>' + res.gaps.length + '</td><td><strong>' + res.readiness + '%</strong></td></tr></table>';
+    $('detail').innerHTML = '<h2>Obligations</h2><table><tr><th>Reference</th><th>Obligation</th><th>Applies</th><th>Why</th><th>Evidence in place</th><th>Evidence needed</th></tr>' +
+      res.obligations.map((o) => '<tr><td>' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td><span class="pill ' + (o.applies ? 'warn' : 'ok') + '">' + (o.applies ? 'yes' : 'no') + '</span></td><td>' + esc(o.why) + '</td><td>' + (o.applies ? (o.met ? '<span class="pill ok">yes</span>' : '<span class="pill bad">no</span>') : '-') + '</td><td>' + esc(o.applies ? o.evidence : '') + '</td></tr>').join('') + '</table>' +
+      (res.nextActions.length ? '<h2>Next actions, in order</h2><ol>' + res.nextActions.map((n) => '<li><strong>' + esc(n.ref) + '</strong> ' + esc(n.title) + ' — ' + esc(n.action) + '</li>').join('') + '</ol>' : '') +
+      '<p class="status" style="margin-top:12px">' + esc(res.disclaimer) + '</p>';
+    publish({ ok: true, verdict: res.tier, summary: res.headline });
+  }
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  function markdown(r) {
+    return ['# EU AI Act readiness scorecard', '',
+      '- Risk tier: **' + r.tier + '**', '- Role: ' + r.role, '- Readiness: ' + r.readiness + '% (' + r.met + ' of ' + r.applicable + ')', '',
+      '## Obligations', '',
+      ...r.obligations.filter((o) => o.applies).map((o) => '- [' + (o.met ? 'x' : ' ') + '] **' + o.ref + '** ' + o.title + ' — evidence: ' + o.evidence),
+      '', '## Next actions', '',
+      ...r.nextActions.map((n, i) => (i + 1) + '. ' + n.ref + ' ' + n.title + ': ' + n.action),
+      '', '---', r.disclaimer, 'Copyright (c) 2026 ALY HUSSEIN ZOPAIR. All rights reserved.'].join('\n');
+  }
+
+  $('sample').onclick = () => { $('in').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('sample2').onclick = () => { $('in').value = CORE.SAMPLE_CHAT; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('ai-act-scorecard.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlmd').onclick = () => { if (last) download('ai-act-scorecard.md', markdown(last), 'text/markdown'); };
+  $('in').value = CORE.SAMPLE;
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

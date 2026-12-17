@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>GDPR Right-to-be-Forgotten Verification Checklist Generator — zero-server micro-tools 09</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 09</div>
+  <h1>GDPR Right-to-be-Forgotten Verification Checklist Generator</h1>
+  <p class="lede">Turns a description of where a company keeps personal data into a per-system erasure checklist: what to delete, in which system, what evidence proves it, who to notify, and which data you are not allowed to delete.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="in">Data estate — JSON</label>
+    <textarea id="in" spellcheck="false" style="min-height:230px" placeholder='{"organisation":"…","request_date":"2026-12-17","systems":[{"name":"CRM","holds_personal_data":true,"deletion_method":"hard delete","backup_retention_days":35}]}'></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Generate checklist</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:8px 0 0">Per system: <code>name, type, category, holds_personal_data, deletion_method, backup_retention_days, processor, processor_contact, legal_basis, retention_conflict, owner</code>.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download checklist (Markdown)</button><button id="dljson">Download report (JSON)</button></div>
+    <h2>Checklist preview</h2>
+    <pre id="pre"></pre>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no legal database. Limits: it is a readiness aid, not legal advice. It knows the one-month deadline and the two-month extension of Article 12(3), the exemptions of Article 17(3) only as flags you supply, and nothing about your sector rules, your contracts or your supervisory authority's guidance. A qualified person must review every checklist before it is used. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '09-gdpr-rtbf-checklist', title: 'GDPR Right-to-be-Forgotten Verification Checklist Generator', version: '1.0.0',
+    summary: 'Builds a per-system erasure checklist with deadlines, evidence requirements, processor notifications and retention conflicts.' };
+
+  function addMonths(iso, months) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const target = new Date(Date.UTC(y, m - 1 + months, 1));
+    const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+    target.setUTCDate(Math.min(d, lastDay));
+    return target.toISOString().slice(0, 10);
+  }
+  const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+  const minDate = (...ds) => ds.filter(Boolean).sort()[0];
+
+  function generate(input) {
+    if (!input || typeof input !== 'object') throw new Error('The input must be a JSON object.');
+    if (!Array.isArray(input.systems) || input.systems.length === 0) throw new Error('The input needs a "systems" array with at least one system.');
+    const requestDate = input.request_date || new Date().toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(requestDate)) throw new Error('request_date must be YYYY-MM-DD.');
+    const deadline = addMonths(requestDate, 1);
+    const extensionDeadline = addMonths(requestDate, 3);
+    const processorDeadline = addMonths(requestDate, 1);
+
+    const tasks = [], notifications = [], conflicts = [], skipped = [];
+    let n = 0;
+    const push = (t) => { n++; tasks.push({ id: 'T' + String(n).padStart(2, '0'), ...t }); return tasks[tasks.length - 1]; };
+
+    for (const s of input.systems) {
+      const name = s.name || 'unnamed system';
+      if (s.holds_personal_data === false) { skipped.push(name + ' (declared as holding no personal data)'); continue; }
+      const method = (s.deletion_method || 'delete').toLowerCase();
+      const action = method.includes('anonym') ? 'Anonymise every record for the subject so it can no longer be linked to them'
+        : method.includes('crypto') || method.includes('key') ? 'Destroy the per-subject encryption key so the remaining ciphertext is unreadable'
+        : method.includes('redact') ? 'Redact the subject\u2019s personal fields and keep the transactional record'
+        : 'Delete every record for the subject and confirm the count returned to zero';
+      const owner = s.owner || 'system owner';
+      const conflict = !!s.retention_conflict || ['legal_obligation', 'contract', 'legal_claim'].includes(String(s.legal_basis || '').toLowerCase());
+      const task = push({
+        system: name, type: 'erase', action, owner,
+        evidence: 'Export of the search for the subject showing zero remaining records, plus the deletion log entry with a timestamp and the operator name',
+        due: conflict ? deadline : deadline,
+        blocking: conflict ? 'Legal basis "' + (s.legal_basis || 'retention') + '" may exempt this data from erasure (Article 17(3)); document the exemption instead of deleting.' : null,
+      });
+      if (conflict) {
+        conflicts.push({ system: name, reason: 'Declared legal basis "' + (s.legal_basis || 'retention') + '" can exempt erasure under Article 17(3).' });
+        task.action = 'Assess the exemption for this system, document why the data is kept, and record the decision';
+        task.evidence = 'Written assessment naming the exemption, the retention period and the approver';
+      }
+      const backupDays = Number(s.backup_retention_days || 0);
+      if (backupDays > 0) {
+        push({ system: name, type: 'backup', action: 'Confirm the subject\u2019s records will age out of backups, or restore-and-delete if the backup is searchable', owner: 'backup owner',
+          evidence: 'Backup rotation policy plus the date the last copy containing the subject expires (' + addMonths(requestDate, 0) + ' + ' + backupDays + ' days)',
+          due: addMonths(requestDate, Math.ceil(backupDays / 30)), blocking: backupDays > 30 ? 'Backups retain the data for ' + backupDays + ' days, beyond the one-month deadline: tell the subject when the last copy expires.' : null });
+        if (backupDays > 30) conflicts.push({ system: name + ' (backups)', reason: 'Backup retention of ' + backupDays + ' days exceeds the one-month deadline; the erasure cannot be complete in backups by the deadline.' });
+      }
+      if (s.processor) {
+        notifications.push({ processor: s.processor, contact: s.processor_contact || 'not supplied', system: name, due: minDate(processorDeadline, addMonths(requestDate, 0)), task: 'Send a written erasure instruction and require written confirmation of completion' });
+        push({ system: name, type: 'notify_processor', action: 'Send a written erasure instruction to ' + s.processor + ' and require written confirmation', owner: 'vendor manager',
+          evidence: 'Sent instruction, acknowledgement and written confirmation of deletion from ' + s.processor, due: processorDeadline, blocking: null });
+      }
+    }
+
+    push({ system: 'all', type: 'verify', action: 'Re-run every system search after the deadline and record the result', owner: 'privacy lead',
+      evidence: 'A single signed verification sheet listing each system, the search performed, the result and the date', due: deadline, blocking: null });
+    push({ system: 'all', type: 'respond', action: 'Send the written response to the subject: what was erased, what was kept and why, and when the last backup copy expires', owner: 'privacy lead',
+      evidence: 'Copy of the response, dated before the deadline', due: deadline, blocking: null });
+
+    const markdown = [
+      '# Erasure request checklist' + (input.request_id ? ' — ' + input.request_id : ''),
+      '',
+      '- Organisation: ' + (input.organisation || 'not stated'),
+      '- Request received: ' + requestDate,
+      '- Deadline (one month, Article 12(3)): **' + deadline + '**',
+      '- Extension available (two further months, with notice): ' + extensionDeadline,
+      '- Systems in scope: ' + (input.systems.length - skipped.length) + ' of ' + input.systems.length,
+      '',
+      '## Tasks',
+      '',
+      ...tasks.map((t) => '- [ ] **' + t.id + '** ' + t.system + ' — ' + t.action + '\n      Owner: ' + t.owner + ' · Due: ' + t.due + '\n      Evidence: ' + t.evidence + (t.blocking ? '\n      Watch: ' + t.blocking : '')),
+      '',
+      '## Processors to notify',
+      '',
+      ...(notifications.length ? notifications.map((p) => '- [ ] ' + p.processor + ' (' + p.contact + ') for ' + p.system + ' — by ' + p.due + ': ' + p.task) : ['- None declared.']),
+      '',
+      '## Conflicts to resolve',
+      '',
+      ...(conflicts.length ? conflicts.map((c) => '- ' + c.system + ': ' + c.reason) : ['- None declared.']),
+      '',
+      '## Not in scope',
+      '',
+      ...(skipped.length ? skipped.map((s) => '- ' + s) : ['- Every declared system holds personal data.']),
+      '',
+      '---',
+      'Generated offline by tool 09 of the ZOPAIR zero-server micro-tools. Readiness aid, not legal advice. Copyright (c) 2026 ALY HUSSEIN ZOPAIR. All rights reserved.',
+    ].join('\n');
+
+    return { requestDate, deadline, extensionDeadline, tasks, notifications, conflicts, skipped, markdown,
+      counts: { tasks: tasks.length, erase: tasks.filter((t) => t.type === 'erase').length, processors: notifications.length, conflicts: conflicts.length, skipped: skipped.length },
+      headline: tasks.length + ' task(s) across ' + (input.systems.length - skipped.length) + ' system(s), deadline ' + deadline + ', ' + notifications.length + ' processor notification(s), ' + conflicts.length + ' conflict(s) to resolve.' };
+  }
+
+  function verify(run, taskIds) {
+    if (!Array.isArray(taskIds) || taskIds.length === 0) throw new Error('Pass the task ids from the generated checklist.');
+    const statuses = (run && run.statuses) || {};
+    const done = taskIds.filter((id) => statuses[id] === 'done').length;
+    const blocked = taskIds.filter((id) => statuses[id] === 'blocked').length;
+    const notApplicable = taskIds.filter((id) => statuses[id] === 'na').length;
+    const outstanding = taskIds.filter((id) => !statuses[id]);
+    const counted = taskIds.length - notApplicable;
+    return { total: taskIds.length, done, blocked, notApplicable, outstanding,
+      completeness: counted ? Math.round((done / counted) * 100) : 100,
+      headline: done + ' of ' + counted + ' applicable task(s) verified (' + (counted ? Math.round((done / counted) * 100) : 100) + '%), ' + blocked + ' blocked, ' + outstanding.length + ' not started.' };
+  }
+
+  const SAMPLE = JSON.stringify({
+    organisation: 'Nile Freight Ltd', request_id: 'DSAR-2026-014', request_date: '2026-12-17',
+    systems: [
+      { name: 'CRM', type: 'saas', holds_personal_data: true, deletion_method: 'hard delete', backup_retention_days: 35, owner: 'sales ops' },
+      { name: 'Billing database', type: 'postgres', holds_personal_data: true, deletion_method: 'redact', legal_basis: 'legal_obligation', owner: 'finance' },
+      { name: 'Support desk', type: 'saas', holds_personal_data: true, deletion_method: 'anonymise', processor: 'Helpdesk Co', processor_contact: 'dpo@helpdesk.example', owner: 'support lead' },
+      { name: 'Marketing newsletter', type: 'saas', holds_personal_data: true, deletion_method: 'delete', processor: 'MailCo', processor_contact: 'privacy@mailco.example', owner: 'marketing' },
+      { name: 'Analytics warehouse', type: 'snowflake', holds_personal_data: true, deletion_method: 'crypto shred', backup_retention_days: 90, owner: 'data team' },
+      { name: 'Office badge system', type: 'on-prem', holds_personal_data: false, owner: 'facilities' },
+    ],
+  }, null, 2);
+
+  return { meta, addMonths, generate, verify, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.generate(JSON.parse($('in').value)); }
+    catch (e) { $('status').textContent = 'Cannot generate: ' + e.message; $('out').hidden = true; publish({ ok: false, verdict: 'error', summary: e.message }); return; }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.counts.tasks + ' task(s)';
+    $('verdict').innerHTML = '<span class="pill ' + (res.conflicts.length ? 'warn' : 'ok') + '">DEADLINE ' + res.deadline + '</span> <strong>' + esc(res.headline) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Request date</th><th>Deadline (1 month)</th><th>Extension limit</th><th>Tasks</th><th>Processors</th><th>Conflicts</th><th>Out of scope</th></tr>' +
+      '<tr><td>' + res.requestDate + '</td><td>' + res.deadline + '</td><td>' + res.extensionDeadline + '</td><td>' + res.counts.tasks + '</td><td>' + res.counts.processors + '</td><td>' + res.counts.conflicts + '</td><td>' + res.counts.skipped + '</td></tr></table>';
+    $('detail').innerHTML = '<h2>Tasks</h2><table><tr><th>ID</th><th>System</th><th>Action</th><th>Owner</th><th>Due</th><th>Evidence required</th><th>Watch</th></tr>' +
+      res.tasks.map((t) => '<tr><td>' + t.id + '</td><td>' + esc(t.system) + '</td><td>' + esc(t.action) + '</td><td>' + esc(t.owner) + '</td><td>' + t.due + '</td><td>' + esc(t.evidence) + '</td><td>' + (t.blocking ? '<span class="pill warn">conflict</span> ' + esc(t.blocking) : '-') + '</td></tr>').join('') + '</table>' +
+      (res.conflicts.length ? '<h2>Conflicts to resolve before the deadline</h2><ul>' + res.conflicts.map((c) => '<li><strong>' + esc(c.system) + '</strong>: ' + esc(c.reason) + '</li>').join('') + '</ul>' : '');
+    $('pre').textContent = res.markdown;
+    publish({ ok: true, verdict: res.conflicts.length ? 'with-conflicts' : 'clean', summary: res.headline });
+  }
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('in').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('erasure-checklist.md', last.markdown, 'text/markdown'); };
+  $('dljson').onclick = () => { if (last) download('erasure-report.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  if (location.hash === '#selftest') { $('in').value = CORE.SAMPLE; run(); }
+})();
+</script>
+</body>
+</html>

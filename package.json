@@ -1,0 +1,16 @@
+{
+  "name": "zopair-zero-server-microtools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "100 zero-server, client-side micro-tools: one self-contained HTML file per tool.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Aly Hussein Zopair",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test tools/*/tests/*.test.mjs && node scripts/verify.mjs",
+    "verify": "node scripts/verify.mjs",
+    "render": "node scripts/render-check.mjs",
+    "package": "node scripts/package.mjs"
+  }
+}

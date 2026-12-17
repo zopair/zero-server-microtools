@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>AI-Generated Code Risk & Complexity Analyzer — zero-server micro-tools 07</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 07</div>
+  <h1>AI-Generated Code Risk &amp; Complexity Analyzer</h1>
+  <p class="lede">Reviews code that a model wrote, before a person trusts it: the functions that got too complex, the risky APIs, the swallowed errors, the hardcoded secrets, the copy-pasted blocks.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="in">Source file — JavaScript or TypeScript</label>
+    <textarea id="in" spellcheck="false" style="min-height:260px" placeholder="Paste the file. It is analysed in this page and never sent anywhere."></textarea>
+    <div class="row">
+      <input type="file" id="file" accept=".js,.mjs,.cjs,.ts,.tsx,.jsx,text/*">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Analyze</button>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="detail"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no parser dependency, no model. Limits: this is a token-based heuristic, not a parser and not a type checker. It does not resolve imports, does not follow data flow, and cannot prove a function is wrong or safe. Complexity is an approximation of the branch count. Treat it as a review queue, not a verdict. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '07-ai-code-risk-analyzer', title: 'AI-Generated Code Risk & Complexity Analyzer', version: '1.0.0',
+    summary: 'Token-based complexity and risk review of a JavaScript or TypeScript file: hotspots, risky APIs, swallowed errors, secrets and duplication.' };
+
+  function strip(src, opts = {}) {
+    const keepStrings = !!opts.keepStrings;
+    let out = '', i = 0, mode = null;
+    while (i < src.length) {
+      const c = src[i], n = src[i + 1];
+      if (mode === 'line') { if (c === '\n') { mode = null; out += '\n'; } else out += ' '; i++; continue; }
+      if (mode === 'block') { if (c === '*' && n === '/') { mode = null; out += '  '; i += 2; continue; } out += c === '\n' ? '\n' : ' '; i++; continue; }
+      if (mode === 'str' || mode === 'tpl') {
+        if (c === '\\') { out += keepStrings ? c + (n || '') : '  '; i += 2; continue; }
+        if ((mode === 'str' && (c === '"' || c === "'")) || (mode === 'tpl' && c === '`')) { mode = null; out += keepStrings ? c : ' '; i++; continue; }
+        out += keepStrings ? c : (c === '\n' ? '\n' : ' ');
+        i++; continue;
+      }
+      if (c === '/' && n === '/') { mode = 'line'; out += '  '; i += 2; continue; }
+      if (c === '/' && n === '*') { mode = 'block'; out += '  '; i += 2; continue; }
+      if (c === '"' || c === "'") { mode = 'str'; out += keepStrings ? c : ' '; i++; continue; }
+      if (c === '`') { mode = 'tpl'; out += keepStrings ? c : ' '; i++; continue; }
+      out += c; i++;
+    }
+    return out;
+  }
+
+  const lineOf = (text, idx) => text.slice(0, idx).split('\n').length;
+
+  function findFunctions(clean) {
+    const found = [];
+    const patterns = [
+      /\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g,
+      /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\s*)?\([^)]*\)\s*=>/g,
+      /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?[A-Za-z_$][\w$]*\s*=>/g,
+    ];
+    for (const re of patterns) {
+      let m;
+      while ((m = re.exec(clean)) !== null) found.push({ name: m[1], at: m.index });
+    }
+    const seen = new Set();
+    return found.filter((f) => { const k = f.name + ':' + f.at; if (seen.has(k)) return false; seen.add(k); return true; })
+      .map((f) => {
+        const brace = clean.indexOf('{', f.at);
+        if (brace < 0) return null;
+        let depth = 0, end = -1;
+        for (let i = brace; i < clean.length; i++) {
+          if (clean[i] === '{') depth++;
+          else if (clean[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+        }
+        if (end < 0) return null;
+        const body = clean.slice(brace, end + 1);
+        const lines = body.split('\n').length;
+        const decisions = (body.match(/\b(?:if|for|while|case|catch)\b|&&|\|\||\?\?|\?(?![.?])/g) || []).length;
+        let maxDepth = 0, d = 0;
+        for (const ch of body) { if (ch === '{') { d++; maxDepth = Math.max(maxDepth, d); } else if (ch === '}') d--; }
+        return { name: f.name, line: lineOf(clean, f.at), loc: lines, complexity: decisions + 1, depth: maxDepth };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.line - b.line);
+  }
+
+  const RULES = [
+    { type: 'eval', severity: 'critical', weight: 25, re: /\beval\s*\(/, why: 'eval executes arbitrary text as code.', fix: 'Replace it with a parser or an explicit dispatch table.' },
+    { type: 'new_function', severity: 'critical', weight: 25, re: /\bnew\s+Function\s*\(/, why: 'new Function is eval with extra steps.', fix: 'Remove it; generate data, not code.' },
+    { type: 'innerhtml', severity: 'high', weight: 18, re: /\.(?:innerHTML|outerHTML)\s*=/, why: 'Writing HTML from a string is an injection point if any part is user data.', fix: 'Use textContent, or sanitise with an allowlist.' },
+    { type: 'document_write', severity: 'medium', weight: 12, re: /document\.write\s*\(/, why: 'document.write rewrites the page and is a common injection path.', fix: 'Build the DOM node and append it.' },
+    { type: 'dangerous_react', severity: 'high', weight: 18, re: /dangerouslySetInnerHTML/, why: 'React is being bypassed with raw HTML.', fix: 'Sanitise the value or render text.' },
+    { type: 'timer_string', severity: 'high', weight: 15, raw: true, re: /\bset(?:Timeout|Interval)\s*\(\s*['"`]/, why: 'A string passed to a timer is executed as code.', fix: 'Pass a function reference.' },
+    { type: 'sql_concat', severity: 'high', weight: 18, raw: true, re: /(?:SELECT|INSERT|UPDATE|DELETE)[^;'"`]{0,80}['"`]\s*\+/i, why: 'SQL is being built by string concatenation.', fix: 'Use parameterised queries.' },
+    { type: 'hardcoded_secret', severity: 'critical', weight: 25, raw: true, re: /\b(?:api[_-]?key|secret|password|token)\b\s*[:=]\s*['"][^'"]{8,}['"]/i, why: 'A credential is hardcoded in the source.', fix: 'Move it to an environment variable and rotate it.' },
+    { type: 'empty_catch', severity: 'high', weight: 15, re: /catch\s*(?:\([^)]*\))?\s*\{\s*\}/, why: 'An error is swallowed with no handling or logging.', fix: 'Log it, rethrow it, or handle it explicitly.' },
+    { type: 'loose_equality', severity: 'low', weight: 4, re: /[^=!]==[^=]/, why: 'Loose equality coerces types and hides bugs.', fix: 'Use === unless coercion is intended.' },
+    { type: 'var_keyword', severity: 'low', weight: 4, re: /\bvar\s+[A-Za-z_$]/, why: 'var is function-scoped and hoisted.', fix: 'Use const or let.' },
+    { type: 'console_log', severity: 'low', weight: 3, re: /console\.(?:log|debug)\s*\(/, why: 'Debug output left in the file.', fix: 'Remove it or route it through a logger.' },
+    { type: 'todo', severity: 'low', weight: 3, re: /\b(?:TODO|FIXME|HACK|XXX)\b/, why: 'An unfinished note is in the code.', fix: 'Resolve it or file it as a task.' },
+    { type: 'ts_any', severity: 'medium', weight: 8, re: /:\s*any\b|<any>/, why: 'any turns off type checking at this point.', fix: 'Use a real type or unknown with a narrow.' },
+    { type: 'env_in_client', severity: 'medium', weight: 10, re: /process\.env\.[A-Z0-9_]+/, why: 'A server-side environment variable is referenced; in browser code this is undefined or leaked at build time.', fix: 'Keep secrets on the server; pass only public config.' },
+    { type: 'math_random_security', severity: 'medium', weight: 10, re: /Math\.random\s*\(\s*\)/, why: 'Math.random is not a cryptographic source; using it for a token or id is a weakness.', fix: 'Use crypto.getRandomValues for anything security-related.' },
+    { type: 'debugger', severity: 'medium', weight: 8, re: /\bdebugger\s*;/, why: 'A debugger statement is left in the file.', fix: 'Remove it.' },
+  ];
+
+  function analyze(src) {
+    if (!src || !src.trim()) throw new Error('Paste a file first.');
+    const clean = strip(src);
+    const noc = strip(src, { keepStrings: true });
+    const lines = src.split('\n');
+    const functions = findFunctions(clean);
+    const findings = [];
+    for (const r of RULES) {
+      const target = r.raw ? noc : clean;
+      const re = new RegExp(r.re.source, r.re.flags.includes('g') ? r.re.flags : r.re.flags + 'g');
+      let m;
+      while ((m = re.exec(target)) !== null) {
+        findings.push({ type: r.type, severity: r.severity, weight: r.weight, line: lineOf(clean, m.index), why: r.why, fix: r.fix });
+        if (m[0].length === 0) re.lastIndex++;
+      }
+    }
+    for (const f of functions) {
+      if (f.complexity > 15) findings.push({ type: 'complex_function', severity: 'high', weight: 12, line: f.line, why: f.name + ' has a branch count of ' + f.complexity + '.', fix: 'Split it into named steps.' });
+      else if (f.complexity > 10) findings.push({ type: 'complex_function', severity: 'medium', weight: 6, line: f.line, why: f.name + ' has a branch count of ' + f.complexity + '.', fix: 'Look for a step to extract.' });
+      if (f.loc > 60) findings.push({ type: 'long_function', severity: 'medium', weight: 8, line: f.line, why: f.name + ' is ' + f.loc + ' lines long.', fix: 'Extract the parts that can be named.' });
+      if (f.depth > 4) findings.push({ type: 'deep_nesting', severity: 'medium', weight: 6, line: f.line, why: f.name + ' nests ' + f.depth + ' levels deep.', fix: 'Return early instead of nesting.' });
+    }
+
+    const norm = lines.map((l) => l.replace(/\s+/g, ' ').trim());
+    const windows = new Map();
+    for (let i = 0; i + 5 <= norm.length; i++) {
+      const block = norm.slice(i, i + 5);
+      if (block.filter((l) => l.length > 3).length < 4) continue;
+      const key = block.join('\n');
+      if (!windows.has(key)) windows.set(key, []);
+      windows.get(key).push(i + 1);
+    }
+    let dupes = 0;
+    for (const [, at] of windows) if (at.length > 1) { dupes++; findings.push({ type: 'duplicated_block', severity: 'medium', weight: 8, line: at[1], why: 'The same five lines appear at lines ' + at.join(', ') + '.', fix: 'Extract the block into one function.' }); }
+
+    findings.sort((a, b) => a.line - b.line);
+    const bySeverity = { critical: 0, high: 0, medium: 0, low: 0 };
+    findings.forEach((f) => { bySeverity[f.severity] = (bySeverity[f.severity] || 0) + 1; });
+    let score = 0;
+    const seenType = {};
+    for (const f of findings) { seenType[f.type] = (seenType[f.type] || 0) + 1; score += seenType[f.type] === 1 ? f.weight : f.weight / 2; }
+    score = Math.min(100, Math.round(score));
+    const grade = score <= 5 ? 'A' : score <= 15 ? 'B' : score <= 30 ? 'C' : score <= 55 ? 'D' : 'F';
+    const commentChars = (src.match(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g) || []).join('').length;
+    const avgComplexity = functions.length ? functions.reduce((s, f) => s + f.complexity, 0) / functions.length : 0;
+    const hotspots = functions.slice().sort((a, b) => b.complexity - a.complexity).slice(0, 5);
+
+    return {
+      lines: lines.length, functions: functions.length, hotspots,
+      avgComplexity: Math.round(avgComplexity * 10) / 10,
+      maxComplexity: functions.length ? Math.max(...functions.map((f) => f.complexity)) : 0,
+      commentRatio: Math.round((commentChars / Math.max(1, src.length)) * 100),
+      duplicates: dupes, findings, bySeverity, score, grade,
+      headline: lines.length + ' lines, ' + functions.length + ' function(s), branch count up to ' + (functions.length ? Math.max(...functions.map((f) => f.complexity)) : 0) + '. ' +
+        findings.length + ' finding(s) (' + bySeverity.critical + ' critical, ' + bySeverity.high + ' high). Risk score ' + score + '/100, grade ' + grade + '.',
+    };
+  }
+
+  const SAMPLE = [
+    "const API_KEY = 'sk-live-9f2a1c7b4e8d3a6c5b0e1f7a2d9c4b8e';",
+    '',
+    'function buildQuery(table, id) {',
+    "  return 'SELECT * FROM ' + table + ' WHERE id = ' + id;",
+    '}',
+    '',
+    'function handle(input) {',
+    '  if (!input) {',
+    '    return null;',
+    '  }',
+    '  try {',
+    '    const parsed = eval(input);',
+    '    document.getElementById("out").innerHTML = parsed.html;',
+    '    return parsed;',
+    '  } catch (e) {}',
+    '}',
+    '',
+    'async function loadUser(id) {',
+    '  if (id == null) { return null; }',
+    '  const res = await request("/api/user/" + id);',
+    '  if (!res.ok) {',
+    '    if (res.status === 404) {',
+    '      if (id !== 0) {',
+    '        console.log("missing");',
+    '        return null;',
+    '      }',
+    '    }',
+    '  }',
+    '  return res.json();',
+    '}',
+    '',
+    'module.exports = { handle, loadUser, buildQuery };',
+  ].join('\n');
+
+  return { meta, strip, findFunctions, analyze, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.analyze($('in').value); }
+    catch (e) { $('status').textContent = e.message; $('out').hidden = true; publish({ ok: false, verdict: 'error', summary: e.message }); return; }
+    last = res;
+    $('out').hidden = false;
+    const tone = res.score <= 15 ? 'ok' : res.score <= 40 ? 'warn' : 'bad';
+    $('status').textContent = res.lines + ' lines';
+    $('verdict').innerHTML = '<span class="pill ' + tone + '">GRADE ' + res.grade + ' · ' + res.score + '/100</span> <strong>' + esc(res.headline) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Lines</th><th>Functions</th><th>Avg branch count</th><th>Worst</th><th>Comment share</th><th>Duplicated blocks</th></tr>' +
+      '<tr><td>' + res.lines + '</td><td>' + res.functions + '</td><td>' + res.avgComplexity + '</td><td>' + res.maxComplexity + '</td><td>' + res.commentRatio + '%</td><td>' + res.duplicates + '</td></tr></table>' +
+      (res.hotspots.length ? '<h2>Hotspots</h2><table><tr><th>Function</th><th>Line</th><th>Lines</th><th>Branch count</th><th>Nesting</th></tr>' +
+        res.hotspots.map((h) => '<tr><td>' + esc(h.name) + '</td><td>' + h.line + '</td><td>' + h.loc + '</td><td>' + h.complexity + '</td><td>' + h.depth + '</td></tr>').join('') + '</table>' : '');
+    $('detail').innerHTML = res.findings.length
+      ? '<h2>Findings</h2><table><tr><th>Line</th><th>Type</th><th>Severity</th><th>Why</th><th>Fix</th></tr>' +
+        res.findings.map((f) => '<tr><td>' + f.line + '</td><td>' + esc(f.type) + '</td><td><span class="pill ' + (f.severity === 'critical' || f.severity === 'high' ? 'bad' : f.severity === 'medium' ? 'warn' : 'ok') + '">' + f.severity + '</span></td><td>' + esc(f.why) + '</td><td>' + esc(f.fix) + '</td></tr>').join('') + '</table>'
+      : '<p>No rule matched. That means nothing in the rule list fired, not that the code is correct.</p>';
+    publish({ ok: true, verdict: 'grade-' + res.grade, summary: res.headline });
+  }
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+
+  $('file').onchange = (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { $('in').value = String(r.result); $('status').textContent = f.name + ' loaded'; };
+    r.readAsText(f);
+  };
+  $('sample').onclick = () => { $('in').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => {
+    if (!last) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2)], { type: 'application/json' }));
+    a.download = 'code-risk-report.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  if (location.hash === '#selftest') { $('in').value = CORE.SAMPLE; run(); }
+})();
+</script>
+</body>
+</html>
