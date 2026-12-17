@@ -10,24 +10,28 @@ test('the shipped example produces five clusters over sixteen records', () => {
   const r = CORE.analyse(CORE.SAMPLE_CSV);
   assert.equal(r.records.length, 16);
   assert.equal(r.clusters.length, 5);
-  assert.equal(r.duplicates, 6);
-  assert.match(r.verdict, /5 duplicate clusters covering 11 of 16 records/);
+  assert.equal(r.duplicates, 5);
+  assert.match(r.verdict, /5 duplicate clusters covering 10 of 16 records/);
+  assert.equal(r.weakMatches.length, 1);
   assert.equal(r.band, 'attention');
 });
 
 test('an identical email in different case clusters and is high confidence', () => {
   const r = CORE.analyse(CORE.SAMPLE_CSV);
   const c = clusterOf(r, 2);
-  assert.deepEqual(c.members.map((m) => m.row), [2, 3, 4]);
+  assert.deepEqual(c.members.map((m) => m.row), [2, 3]);
   assert.equal(c.reason, 'email');
   assert.equal(c.confidence, 'high');
 });
 
-test('a phone number written three different ways normalises to one value', () => {
-  assert.equal(CORE.normalisePhone('+20 100 123 4567'), '001234567');
-  assert.equal(CORE.normalisePhone('0100 123 4567'), '001234567');
-  assert.equal(CORE.normalisePhone('0020-100-123-4567'), '001234567');
-  assert.equal(CORE.normalisePhone('12'), '');
+test('one line written in two formats no longer collapses to a single key', () => {
+  // Deliberate consequence of the new policy: with no country context the tool cannot
+  // prove that a national and an international form are the same line, so it does not
+  // pretend to. The sample's third Sara row matched only on phone and is now a weak match.
+  assert.equal(CORE.normalisePhone('+20 100 123 4567'), '201001234567');
+  assert.equal(CORE.normalisePhone('0020-100-123-4567'), '201001234567');
+  assert.equal(CORE.normalisePhone('0100 123 4567'), '1001234567');
+  assert.notEqual(CORE.normalisePhone('0100 123 4567'), CORE.normalisePhone('+20 100 123 4567'));
 });
 
 test('a consumer email normalises dots and plus-addressing, a work email does not', () => {
@@ -68,7 +72,7 @@ test('the merged record takes the most common value and never proposes an invali
   assert.equal(karim.merged.email, 'karim@cairoretail.test');
   const sara = clusterOf(r, 2);
   assert.equal(sara.merged.email, 'sara.nabil@acme.test');
-  assert.equal(sara.merged.company, 'Acme Corp');
+  assert.equal(sara.merged.company, 'ACME Corporation');
   assert.equal(sara.merged.phone, '0100 123 4567');
 });
 
@@ -77,7 +81,7 @@ test('hygiene issues are counted per record and invalid email is high severity',
   assert.equal(r.issueCounts.invalid_email, 1);
   assert.equal(r.issueCounts.missing_email, 2);
   assert.equal(r.issueCounts.missing_company, 1);
-  assert.equal(r.issueCounts.duplicate, 11);
+  assert.equal(r.issueCounts.duplicate, 10);
   const karim = r.records.find((x) => x.row === 12);
   assert.equal(karim.issues.find((i) => i.code === 'invalid_email').severity, 'high');
 });
@@ -101,12 +105,12 @@ test('quoted commas and doubled quotes survive the CSV reader', () => {
   assert.deepEqual(CORE.parseCsv('a,b\n"x, y","he said ""hi"""\n1,2'), [['a', 'b'], ['x, y', 'he said "hi"'], ['1', '2']]);
 });
 
-test('two different people on one switchboard number are reported as a low-confidence risk', () => {
+test('two different people on one switchboard number are listed, not merged', () => {
   const r = CORE.analyse('Name,Company,Email,Phone\nA Person,Acme,a@acme.test,100200300\nB Other,Beta,b@beta.test,100200300');
-  assert.equal(r.clusters.length, 1);
-  assert.equal(r.clusters[0].reason, 'phone');
-  assert.equal(r.clusters[0].confidence, 'high');
-  assert.match(r.verdict, /1 duplicate cluster/);
+  assert.equal(r.clusters.length, 0);
+  assert.equal(r.weakMatches.length, 1);
+  assert.deepEqual(r.weakMatches[0].rows, [2, 3]);
+  assert.equal(r.duplicates, 0);
 });
 
 test('a header with only a name column still runs and does not invent matches', () => {
@@ -122,6 +126,57 @@ test('the merge queue CSV carries a keep flag on exactly one row per cluster', (
   const r = CORE.analyse(CORE.SAMPLE_CSV);
   const lines = CORE.toMergeCsv(r).split('\n');
   assert.equal(lines[0], 'cluster,reason,confidence,row,keep,name,company,email,phone');
-  assert.equal(lines.length - 1, 11);
+  assert.equal(lines.length - 1, 10);
   assert.equal(lines.filter((l) => l.includes(',"yes",')).length, 5);
+});
+
+// --- Phone normalisation policy -------------------------------------------------
+// Added before the fix, on purpose: these cases describe the collisions the old
+// last-nine-digits rule produced, then the policy that replaces it.
+
+test('two different numbers in different countries do not collapse to one key', () => {
+  const uk = CORE.normalisePhone('+44 7911 123456');
+  const ru = CORE.normalisePhone('+7 911 123 456');
+  assert.notEqual(uk, ru, 'a UK mobile and a Russian number must not share a key');
+  const us = CORE.normalisePhone('+1 (415) 555-0123');
+  const inNumbers = CORE.normalisePhone('+91 15555 0123');
+  assert.notEqual(us, inNumbers);
+});
+
+test('an international number keeps its country code', () => {
+  assert.equal(CORE.normalisePhone('+44 7911 123456'), '447911123456');
+  assert.equal(CORE.normalisePhone('0044 7911 123456'), '447911123456');
+  assert.equal(CORE.normalisePhone('+20 100 123 4567'), '201001234567');
+});
+
+test('a national number loses only the trunk zero and keeps no country code', () => {
+  assert.equal(CORE.normalisePhone('0100 123 4567'), '1001234567');
+  assert.equal(CORE.normalisePhone('07911 123456'), '7911123456');
+});
+
+test('a national and an international form of one line are not treated as equal', () => {
+  assert.notEqual(CORE.normalisePhone('0100 123 4567'), CORE.normalisePhone('+20 100 123 4567'));
+});
+
+test('junk and too-short numbers normalise to nothing', () => {
+  assert.equal(CORE.normalisePhone('12'), '');
+  assert.equal(CORE.normalisePhone(''), '');
+  assert.equal(CORE.normalisePhone(null), '');
+  assert.equal(CORE.normalisePhone('+1 234 567 8901 23456'), '');
+});
+
+test('a shared phone number alone never forms a duplicate cluster', () => {
+  const r = CORE.analyse('Name,Company,Email,Phone\nA Person,Acme,a@acme.test,100200300\nB Other,Beta,b@beta.test,100200300');
+  assert.equal(r.clusters.length, 0);
+  assert.equal(r.weakMatches.length, 1);
+  assert.equal(r.weakMatches[0].reason, 'phone_only');
+  assert.match(r.verdict, /phone/i);
+});
+
+test('a phone match corroborates a name and company match instead of replacing it', () => {
+  const r = CORE.analyse('Name,Company,Email,Phone\nSara Nabil,Acme Corp,,+20 100 123 4567\nSara Nabil,Acme Corporation,,+20 100 123 4567');
+  assert.equal(r.clusters.length, 1);
+  assert.equal(r.clusters[0].reason, 'company_name');
+  assert.equal(r.clusters[0].confidence, 'high');
+  assert.equal(r.clusters[0].corroborated, true);
 });

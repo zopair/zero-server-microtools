@@ -62,12 +62,13 @@ code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;borde
       <button id="run" class="primary">Find duplicates</button>
       <span id="status" class="status"></span>
     </div>
-    <p class="note">Columns are matched by header name: name, company, email, phone. Similarity is text-based, so every cluster is a suggestion to review, never an automatic merge.</p>
+    <p class="note">Columns are matched by header name: name, company, email, phone. A cluster needs an email match, or a name together with a company or a work email domain. A shared phone number on its own is never enough: those pairs are listed separately for review, because one line can be a switchboard, a shared mobile or a recycled number. Similarity is text-based, so every cluster is a suggestion to review, never an automatic merge.</p>
   </section>
   <section id="out" class="card" hidden>
     <div id="verdict"></div>
     <div id="summary"></div>
     <div id="clusters"></div>
+    <div id="weak"></div>
     <div id="records"></div>
     <div class="row">
       <button id="dl-json">Download report (JSON)</button>
@@ -75,7 +76,7 @@ code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;borde
     </div>
   </section>
 </main>
-<footer>Runs offline: no network request, no telemetry, no CRM connection. Limits: matching is text normalisation and similarity, so two different people can share a switchboard number and one company can appear under two names it really uses. It never merges anything: it produces a review queue. A cluster is a suggestion, and a merged record is a proposal, not a decision. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<footer>Runs offline: no network request, no telemetry, no CRM connection. Phone numbers are normalised to their digits with the country code kept when the value was written internationally, and with only the trunk zero removed when it was not; a national and an international form of the same line therefore do not match, because the tool has no country context to join them. Limits: matching is text normalisation and similarity, so two different people can share a switchboard number and one company can appear under two names it really uses. A phone number alone never forms a cluster. It never merges anything: it produces a review queue. A cluster is a suggestion, and a merged record is a proposal, not a decision. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
 <script id="core">
 const CORE = (() => {
   const meta = { id: '30-crm-dedupe', title: 'CRM Data Hygiene & Deduplication Utility', version: '1.0.0',
@@ -158,10 +159,14 @@ Tarek Mostafa,Cairo Retail,tarek@cairoretail.test,+20 122 444 5555`;
     return e ? e.slice(e.lastIndexOf('@') + 1) : '';
   }
   function normalisePhone(v) {
-    let d = String(v == null ? '' : v).replace(/\D/g, '');
-    if (d.startsWith('00')) d = d.slice(2);
-    if (d.length < 7) return '';
-    return d.slice(-9);
+    const raw = String(v == null ? '' : v).trim();
+    if (raw === '') return '';
+    const digits = raw.replace(/\D/g, '');
+    const international = /^\s*(\+|00)/.test(raw);
+    const d = digits.startsWith('00') ? digits.slice(2) : digits;
+    const key = international ? d : d.replace(/^0+/, '');
+    if (key.length < 7 || key.length > 15) return '';
+    return key;
   }
 
   function bigrams(s) {
@@ -222,19 +227,26 @@ Tarek Mostafa,Cairo Retail,tarek@cairoretail.test,+20 122 444 5555`;
     const findRoot = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
     const union = (a, b) => { const ra = findRoot(a), rb = findRoot(b); if (ra !== rb) parent[rb] = ra; };
     const edges = [];
-    const RANK = { email: 3, phone: 3, company_name: 2, domain_name: 2, fuzzy: 1, name_only: 1 };
+    const weakMatches = [];
+    const RANK = { email: 3, company_name: 2, domain_name: 2, fuzzy: 1, name_only: 1 };
 
     for (let i = 0; i < records.length; i++) {
       for (let j = i + 1; j < records.length; j++) {
         const a = records[i], b = records[j];
+        const samePhone = Boolean(a.nPhone && a.nPhone === b.nPhone);
         let reason = null;
         if (a.nEmail && a.nEmail === b.nEmail) reason = 'email';
-        else if (a.nPhone && a.nPhone === b.nPhone) reason = 'phone';
         else if (a.nCompany && a.nCompany === b.nCompany && a.nName && b.nName && similarity(a.nName, b.nName) >= nameSim) reason = 'company_name';
-        else if (a.domain && a.domain === b.domain && !CONSUMER_DOMAINS.has(a.domain) && a.nName && b.nName && similarity(a.nName, b.nName) >= nameSim) reason = 'domain_name';
+        else if (a.domain && b.domain && a.domain === b.domain && !CONSUMER_DOMAINS.has(a.domain) && a.nName && b.nName && similarity(a.nName, b.nName) >= nameSim) reason = 'domain_name';
         else if (a.nName && b.nName && similarity(a.nName, b.nName) >= 0.94 && a.nCompany && b.nCompany && similarity(a.nCompany, b.nCompany) >= companySim) reason = 'fuzzy';
         else if (a.nName && a.nName === b.nName && !a.nEmail && !b.nEmail && !a.nPhone && !b.nPhone) reason = 'name_only';
-        if (reason) { union(i, j); edges.push({ a: i, b: j, reason }); }
+        if (reason) {
+          union(i, j);
+          edges.push({ a: i, b: j, reason, samePhone });
+        } else if (samePhone) {
+          weakMatches.push({ a: i, b: j, reason: 'phone_only', rows: [a.row, b.row], phone: a.phone,
+            why: 'One phone number in common, and nothing else. A shared line can be a switchboard, a shared mobile, a recycled number or two records for one person; on its own it is not enough to merge.' });
+        }
       }
     }
 
@@ -248,8 +260,11 @@ Tarek Mostafa,Cairo Retail,tarek@cairoretail.test,+20 122 444 5555`;
     const clusters = [];
     for (const members of groups.values()) {
       if (members.length < 2) continue;
-      const reason = edges.filter((e) => members.includes(e.a) && members.includes(e.b)).sort((x, y) => RANK[y.reason] - RANK[x.reason])[0].reason;
-      const confidence = RANK[reason] === 3 ? 'high' : RANK[reason] === 2 ? 'medium' : 'low';
+      const pairEdges = edges.filter((e) => members.includes(e.a) && members.includes(e.b));
+      const best = pairEdges.slice().sort((x, y) => RANK[y.reason] - RANK[x.reason])[0];
+      const reason = best.reason;
+      const corroborated = pairEdges.some((e) => e.samePhone);
+      const confidence = RANK[reason] === 3 || corroborated ? 'high' : RANK[reason] === 2 ? 'medium' : 'low';
       const scored = members.map((i) => ({ rec: records[i], issues: records[i].issues.filter((x) => x.severity !== 'low').length }))
         .sort((x, y) => x.issues - y.issues || x.rec.row - y.rec.row);
       const survivor = scored[0].rec;
@@ -273,7 +288,7 @@ Tarek Mostafa,Cairo Retail,tarek@cairoretail.test,+20 122 444 5555`;
         merged[field] = ranked[0].raw;
       }
       clusters.push({
-        id: 'C' + (clusters.length + 1), reason, confidence,
+        id: 'C' + (clusters.length + 1), reason, confidence, corroborated,
         survivorRow: survivor.row,
         members: scored.map((m) => ({ row: m.rec.row, name: m.rec.name, company: m.rec.company, email: m.rec.email, phone: m.rec.phone, issues: m.issues })),
         merged,
@@ -289,13 +304,16 @@ Tarek Mostafa,Cairo Retail,tarek@cairoretail.test,+20 122 444 5555`;
     const clean = records.filter((r) => !r.issues.some((i) => i.severity !== 'low')).length;
     const score = Math.round((100 * clean) / records.length);
     const duplicates = records.length - new Set(records.map((_, i) => findRoot(i))).size;
-    const verdict = clusters.length === 0
+    const phoneNote = weakMatches.length
+      ? ' ' + weakMatches.length + ' pair' + (weakMatches.length === 1 ? '' : 's') + ' share' + (weakMatches.length === 1 ? 's' : '') + ' only a phone number and ' + (weakMatches.length === 1 ? 'is' : 'are') + ' listed for review rather than merged.'
+      : '';
+    const verdict = (clusters.length === 0
       ? 'No duplicate clusters found in ' + records.length + ' records. That is not proof of a clean file: matching only reads the columns it recognised.'
-      : clusters.length + ' duplicate cluster' + (clusters.length === 1 ? '' : 's') + ' covering ' + inCluster.size + ' of ' + records.length + ' records; merging them would remove ' + duplicates + ' row' + (duplicates === 1 ? '' : 's') + '.';
+      : clusters.length + ' duplicate cluster' + (clusters.length === 1 ? '' : 's') + ' covering ' + inCluster.size + ' of ' + records.length + ' records; merging them would remove ' + duplicates + ' row' + (duplicates === 1 ? '' : 's') + '.') + phoneNote;
     const issueCounts = {};
     for (const rec of records) for (const i of rec.issues) issueCounts[i.code] = (issueCounts[i.code] || 0) + 1;
 
-    return { columns: cols, records, clusters, issueCounts, score, band: score >= 90 ? 'clean' : score >= 70 ? 'review' : 'attention', duplicates, verdict };
+    return { columns: cols, records, clusters, weakMatches, issueCounts, score, band: score >= 90 ? 'clean' : score >= 70 ? 'review' : 'attention', duplicates, verdict };
   }
 
   function toMergeCsv(result) {
@@ -337,6 +355,13 @@ Tarek Mostafa,Cairo Retail,tarek@cairoretail.test,+20 122 444 5555`;
           '<table><thead><tr><th>Row</th><th>Action</th><th>Name</th><th>Company</th><th>Email</th><th>Phone</th></tr></thead><tbody>' + rows + '</tbody></table>' +
           '<p class="note">Proposed merged record: ' + esc(Object.entries(c.merged).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join(' · ')) + '</p>';
       }).join('');
+
+    $('weak').innerHTML = r.weakMatches.length === 0
+      ? ''
+      : '<h2>Phone matches that are not enough to merge</h2><p class="note">One identifier in common is not a duplicate. These pairs need a person to confirm a second identifier before anything is merged.</p>'
+        + '<table><thead><tr><th>Rows</th><th>Phone</th><th>Why this is not a merge</th></tr></thead><tbody>'
+        + r.weakMatches.map((w) => '<tr><td>' + w.rows.join(' and ') + '</td><td>' + esc(w.phone) + '</td><td>' + esc(w.why) + '</td></tr>').join('')
+        + '</tbody></table>';
 
     const problem = r.records.filter((rec) => rec.issues.some((i) => i.severity !== 'low'));
     $('records').innerHTML = '<h2>Records to fix</h2>' + (problem.length === 0

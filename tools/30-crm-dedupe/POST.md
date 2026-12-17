@@ -4,7 +4,11 @@ Tool 30 of the 100 zero-server micro-tools: the CRM Data Hygiene and Deduplicati
 
 Paste a contact or company CSV export. It normalises before it compares: case and accents folded, punctuation stripped, company suffixes (Inc, Ltd, GmbH, LLC, Co and the rest) removed, consumer email dots and plus-addressing dropped, phone numbers reduced to their last nine digits after the international prefix.
 
-Then it clusters the rows on five signals: same email, same phone, same company with a similar name, same non-consumer email domain with a similar name, and a fuzzy name-and-company match. Each cluster says which signal formed it and how much to trust it: high for email or phone, medium for company or domain, low for fuzzy.
+Then it clusters the rows on four signals: same email, same company with a similar name, same non-consumer email domain with a similar name, and a fuzzy name-and-company match. Each cluster says which signal formed it and how much to trust it: high for email or for a phone that corroborates another signal, medium for company or domain, low for fuzzy.
+
+A shared phone number is never enough on its own. One line can be a switchboard, a shared mobile or a recycled number, so pairs that match only on phone go into a separate list for a person to check against a second identifier instead of being merged.
+
+Phone normalisation is deliberately strict: the country code is kept when the value was written internationally, only the trunk zero is dropped when it was not, and the two are not treated as the same number. The old last-nine-digits rule threw the country code away, so a UK mobile and a Russian number could collide; that is now a test, not a bug.
 
 Per cluster you get a survivor (fewest real issues, earliest row) and a proposed merged record: the most common value per field, invalid emails excluded, names and companies preferring the most complete spelling. Export the review queue as CSV with a keep or merge flag on every row.
 

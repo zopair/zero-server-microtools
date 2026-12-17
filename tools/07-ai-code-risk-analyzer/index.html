@@ -197,7 +197,7 @@ const CORE = (() => {
       commentRatio: Math.round((commentChars / Math.max(1, src.length)) * 100),
       duplicates: dupes, findings, bySeverity, score, grade,
       headline: lines.length + ' lines, ' + functions.length + ' function(s), branch count up to ' + (functions.length ? Math.max(...functions.map((f) => f.complexity)) : 0) + '. ' +
-        findings.length + ' finding(s) (' + bySeverity.critical + ' critical, ' + bySeverity.high + ' high). Risk score ' + score + '/100, grade ' + grade + '.',
+        findings.length + ' finding(s) (' + bySeverity.critical + ' critical, ' + bySeverity.high + ' high). Risk score ' + score + '/100, grade ' + grade + ', both from static patterns in this one file.',
     };
   }
 

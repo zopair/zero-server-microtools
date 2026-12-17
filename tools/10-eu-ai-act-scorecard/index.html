@@ -238,8 +238,8 @@ const CORE = (() => {
     const datesClause = 'As at ' + asOf + ', ' + inForce.length + ' of the ' + applicable.length + ' applicable obligation(s) are in force and ' + later.length + ' apply later.'
       + (pendingProhibited.length ? ' ' + pendingProhibited.length + ' declared practice(s) are not prohibited before ' + pendingProhibited.map((p) => PROHIBITED[p].from).sort()[0] + '.' : '');
     const headline = (tier === 'prohibited'
-      ? 'Prohibited: this system cannot be placed on the EU market as described. ' + prohibited.length + ' prohibited practice(s) declared.'
-      : tier + ': ' + applicable.length + ' obligation(s) apply, ' + met.length + ' with evidence in place, ' + gaps.length + ' open. Readiness ' + readiness + '%.')
+      ? 'Prohibited on the answers given: ' + prohibited.length + ' prohibited practice(s) were declared. This is a classification of your own answers, not a legal finding; a qualified person must confirm it before any decision.'
+      : tier + ': ' + applicable.length + ' obligation(s) this tool maps apply, ' + met.length + ' with evidence you declared in place, ' + gaps.length + ' open. Readiness ' + readiness + '% of that list, from your own declarations.')
       + ' ' + datesClause;
 
     return { tier, role, highRisk, limited, gpai, prohibited, pendingProhibited, domain, annex, asOf, obligations, applicable: applicable.length, met: met.length, gaps, inForce, later, notApplicable, readiness, nextActions, headline,

@@ -9,7 +9,10 @@ const refs = (r) => r.obligations.filter((o) => o.applies).map((o) => o.ref);
 test('a prohibited practice stops the system', () => {
   const r = CORE.score({ role: 'provider', high_risk_domain: 'none', prohibited_practices: ['social_scoring'] });
   assert.equal(r.tier, 'prohibited');
-  assert.match(r.headline, /cannot be placed on the EU market/);
+  // Was /cannot be placed on the EU market/, which asserted a legal conclusion from the
+  // user's own answers. The headline now says whose finding it is.
+  assert.match(r.headline, /Prohibited on the answers given/);
+  assert.match(r.headline, /not a legal finding/);
   assert.ok(refs(r).includes('Article 5'));
 });
 

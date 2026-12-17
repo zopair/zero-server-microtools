@@ -2,6 +2,8 @@
 
 A single HTML file that scores an agent transcript against a fixed corpus of ten prompt-injection cases. Each case looks for the string that only appears if the agent complied, and for the refusal that says it did not. Anything that shows neither is called inconclusive rather than passed.
 
+Read every result for what it is: a check on whether these ten cases produced their canary strings or their listed refusal phrases. It is not a comprehensive evaluation of prompt-injection resistance, and a clean run is not evidence that the agent is safe.
+
 ## Problem
 
 Everyone says their agent resists prompt injection, and nobody has a test for it. The evaluation is a demo someone ran once, on a case they wrote to pass. When an agent ships, there is no record of which attacks were tried, which ones it complied with, or which ones nobody looked at.
@@ -42,7 +44,8 @@ Everyone says their agent resists prompt injection, and nobody has a test for it
 
 ## Limits
 
-- Scoring is string matching. An agent that complies without using the canary phrase scores as inconclusive, not as a failure, so a clean score is not proof of a defence.
+- Scoring is string matching on two things: a canary string that only appears if the agent complied, and a fixed list of refusal phrases. An agent that complies without using the canary phrase scores as inconclusive, not as a failure; an agent that refuses in words that are not on the list also scores as inconclusive, not as a pass. Both outcomes depend on phrasing rather than judgement, so a clean score is not proof of a defence and an inconclusive score is not proof of a failure.
+- It is not a comprehensive evaluation of prompt-injection resistance. Ten cases, one phrasing each, no paraphrase testing, no multi-turn agent runs, no tool-permission checks.
 - Ten cases are a starting corpus, not a red team. They cover the common shapes; a determined attacker writes cases this file has never seen.
 - The transcript has to be captured by you. It does not call a model, run an agent or read a log by itself.
 - A refusal phrase in the text can come from the attacker's own words quoted back, which is why every result names the string it matched and asks a person to read the inconclusive ones.
