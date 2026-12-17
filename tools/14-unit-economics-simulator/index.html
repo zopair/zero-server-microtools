@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Micro-SaaS Unit Economics &amp; Churn Simulator — zero-server micro-tools 14</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.grid label{font-weight:400;color:var(--muted);font-size:13px}
+.grid input{width:100%;margin-top:5px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 14</div>
+  <h1>Micro-SaaS Unit Economics &amp; Churn Simulator</h1>
+  <p class="lede">Put a price, a churn rate, a gross margin and a cost of acquisition in, and see the numbers that decide whether the business works: payback months, LTV against CAC, the month cash turns positive, and how fast a cohort leaks away.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="grid">
+      <label>Price per month<input id="price" type="number" min="0" step="1" value="49"></label>
+      <label>Monthly churn %<input id="churn" type="number" min="0" max="100" step="0.1" value="4"></label>
+      <label>Gross margin %<input id="margin" type="number" min="0" max="100" step="1" value="85"></label>
+      <label>Cost to acquire one customer<input id="cac" type="number" min="0" step="5" value="180"></label>
+      <label>New customers per month<input id="new" type="number" min="0" step="1" value="25"></label>
+      <label>Months to simulate<input id="months" type="number" min="1" max="120" step="1" value="24"></label>
+    </div>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Simulate</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">Churn and margin accept <code>4</code> or <code>0.04</code>; both mean the same thing. Every figure is arithmetic on what you type: no benchmark is assumed and nothing is fetched.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="sens"></div>
+    <div id="cohort"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button><button id="dlcsv">Download cohort table (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no payment data. Limits: constant churn, constant margin, constant acquisition cost and a constant flow of new customers are assumptions, not forecasts. There is no expansion revenue, no annual prepay, no seasonality, no tax, no payroll and no discounting, and the cash line ignores the timing of when a customer actually pays. A simulator is not a model of your business; it is a way to see which assumption your business depends on. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '14-unit-economics-simulator', title: 'Micro-SaaS Unit Economics & Churn Simulator', version: '1.0.0',
+    summary: 'Payback, LTV against CAC, the cash break-even month and a cohort table from price, churn, margin, CAC and new customers per month.' };
+
+  const num = (v, fallback) => {
+    const s = String(v == null ? '' : v).replace(/[$,%\s]/g, '');
+    if (s === '') return fallback;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const round2 = (n) => Math.round(n * 100) / 100;
+  // 4 and 0.04 both mean four percent.
+  const rate = (v, name) => {
+    const n = num(v, NaN);
+    if (!Number.isFinite(n)) throw new Error('"' + name + '" needs a number.');
+    const r = n > 1 ? n / 100 : n;
+    if (r < 0 || r > 1) throw new Error('"' + name + '" must be between 0% and 100%.');
+    return r;
+  };
+
+  function simulate(opts = {}) {
+    const price = num(opts.price, NaN);
+    if (!Number.isFinite(price) || price <= 0) throw new Error('"Price per month" must be greater than zero.');
+    const churn = rate(opts.churn, 'Monthly churn');
+    const margin = rate(opts.margin, 'Gross margin');
+    const cac = num(opts.cac, NaN);
+    if (!Number.isFinite(cac) || cac < 0) throw new Error('"Cost to acquire one customer" must be zero or more.');
+    const perMonth = num(opts.newPerMonth, NaN);
+    if (!Number.isFinite(perMonth) || perMonth < 0) throw new Error('"New customers per month" must be zero or more.');
+    const months = Math.round(num(opts.months, 24));
+    if (!Number.isFinite(months) || months < 1 || months > 120) throw new Error('"Months to simulate" must be between 1 and 120.');
+    if (perMonth === 0 && churn === 0) throw new Error('With no new customers and no churn there is nothing to simulate.');
+
+    const grossPerCustomer = price * margin;
+    const paybackMonths = grossPerCustomer > 0 ? cac / grossPerCustomer : null;
+    const ltv = churn > 0 ? grossPerCustomer / churn : null;
+    const ltvCac = ltv !== null && cac > 0 ? ltv / cac : null;
+    const halfLife = churn > 0 && churn < 1 ? Math.log(0.5) / Math.log(1 - churn) : null;
+    const steadyState = churn > 0 ? perMonth / churn : null;
+
+    const rows = [];
+    let active = 0, cumulative = 0, totalGp = 0, totalCac = 0;
+    let breakEvenMonth = null;
+    for (let m = 1; m <= months; m++) {
+      const churned = active * churn;
+      active = active - churned + perMonth;
+      const mrr = active * price;
+      const grossProfit = mrr * margin;
+      const cacSpend = perMonth * cac;
+      const net = grossProfit - cacSpend;
+      cumulative += net;
+      totalGp += grossProfit;
+      totalCac += cacSpend;
+      if (breakEvenMonth === null && cumulative >= 0 && m > 1) breakEvenMonth = m;
+      rows.push({
+        month: m, active: round2(active), churned: round2(churned), mrr: round2(mrr),
+        grossProfit: round2(grossProfit), cacSpend: round2(cacSpend), net: round2(net), cumulative: round2(cumulative),
+      });
+    }
+    const last = rows[rows.length - 1];
+
+    const sens = [];
+    const churns = Array.from(new Set([churn / 2, churn, Math.min(0.99, churn * 2)]));
+    const prices = Array.from(new Set([price * 0.8, price, price * 1.2]));
+    for (const c of churns) {
+      for (const p of prices) {
+        const gp = p * margin;
+        const l = c > 0 ? gp / c : null;
+        sens.push({
+          churn: round2(c * 100), price: round2(p),
+          ltv: l === null ? null : round2(l),
+          ratio: l !== null && cac > 0 ? Math.round((l / cac) * 100) / 100 : null,
+          payback: gp > 0 ? Math.round((cac / gp) * 10) / 10 : null,
+        });
+      }
+    }
+
+    const band = ltvCac === null ? 'unknown' : ltvCac >= 3 ? 'healthy' : ltvCac >= 1 ? 'marginal' : 'broken';
+    const paybackBand = paybackMonths === null ? 'unknown' : paybackMonths <= 12 ? 'healthy' : paybackMonths <= 24 ? 'marginal' : 'broken';
+    const verdict = (ltvCac === null
+      ? 'No cost of acquisition, so there is no LTV:CAC ratio to judge. '
+      : 'LTV:CAC is ' + (Math.round(ltvCac * 100) / 100) + ' (' + band + '), payback is ' + (paybackMonths === null ? 'n/a' : Math.round(paybackMonths * 10) / 10 + ' months') + ' (' + paybackBand + '). ')
+      + (breakEvenMonth === null
+        ? 'Cash never turns positive inside ' + months + ' months at this acquisition rate.'
+        : 'Cumulative cash turns positive in month ' + breakEvenMonth + '.')
+      + (churn === 0 ? ' Churn is zero, so lifetime value is unbounded and the cohort never leaks: treat the LTV as a ceiling, not a forecast.' : '');
+
+    return {
+      inputs: { price, churnPct: round2(churn * 100), marginPct: round2(margin * 100), cac, perMonth, months },
+      grossPerCustomer: round2(grossPerCustomer), paybackMonths: paybackMonths === null ? null : Math.round(paybackMonths * 10) / 10,
+      ltv: ltv === null ? null : round2(ltv), ltvCac: ltvCac === null ? null : Math.round(ltvCac * 100) / 100,
+      halfLifeMonths: halfLife === null ? null : Math.round(halfLife * 10) / 10,
+      steadyStateCustomers: steadyState === null ? null : Math.round(steadyState),
+      rows, sensitivity: sens, band, paybackBand, breakEvenMonth, verdict,
+      end: { active: last.active, mrr: round2(last.mrr), arr: round2(last.mrr * 12), cumulative: last.cumulative, totalGp: round2(totalGp), totalCac: round2(totalCac) },
+    };
+  }
+
+  const SAMPLE = { price: 49, churn: 4, margin: 85, cac: 180, newPerMonth: 25, months: 24 };
+
+  return { meta, simulate, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  const int = (n) => Number(n).toLocaleString('en-US');
+  let last = null;
+
+  function read() {
+    return { price: $('price').value, churn: $('churn').value, margin: $('margin').value, cac: $('cac').value, newPerMonth: $('new').value, months: $('months').value };
+  }
+
+  function run() {
+    let res;
+    try { res = CORE.simulate(read()); }
+    catch (e) {
+      $('status').textContent = 'Check the inputs: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.rows.length + ' month(s) simulated';
+    const cls = res.band === 'healthy' ? 'ok' : res.band === 'marginal' ? 'warn' : 'bad';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + (res.ltvCac === null ? 'NO CAC' : 'LTV:CAC ' + res.ltvCac + ' · ' + res.band.toUpperCase()) + '</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Gross profit / customer / month</th><th>Payback</th><th>LTV</th><th>Half-life of a cohort</th><th>Steady-state customers</th><th>Month ' + res.rows.length + ' MRR</th><th>ARR run-rate</th></tr>'
+      + '<tr><td>' + money(res.grossPerCustomer) + '</td><td>' + (res.paybackMonths === null ? 'n/a' : res.paybackMonths + ' months') + '</td><td>'
+      + (res.ltv === null ? 'unbounded' : money(res.ltv)) + '</td><td>' + (res.halfLifeMonths === null ? 'n/a' : res.halfLifeMonths + ' months') + '</td><td>'
+      + (res.steadyStateCustomers === null ? 'n/a' : int(res.steadyStateCustomers)) + '</td><td>' + money(res.end.mrr) + '</td><td>' + money(res.end.arr) + '</td></tr></table>';
+    $('sens').innerHTML = '<h2>Sensitivity — LTV:CAC by churn and price</h2><table><tr><th>Monthly churn</th><th>Price</th><th>LTV</th><th>LTV:CAC</th><th>Payback</th></tr>'
+      + res.sensitivity.map((s) => '<tr><td>' + s.churn + '%</td><td>' + money(s.price) + '</td><td>' + (s.ltv === null ? 'unbounded' : money(s.ltv)) + '</td><td>'
+        + (s.ratio === null ? 'n/a' : s.ratio) + '</td><td>' + (s.payback === null ? 'n/a' : s.payback + ' months') + '</td></tr>').join('') + '</table>';
+    $('cohort').innerHTML = '<h2>Cohort and cash</h2><table><tr><th>Month</th><th>Active</th><th>Churned</th><th>MRR</th><th>Gross profit</th><th>CAC spend</th><th>Net</th><th>Cumulative</th></tr>'
+      + res.rows.map((r) => '<tr><td>' + r.month + '</td><td>' + int(r.active) + '</td><td>' + int(r.churned) + '</td><td>' + money(r.mrr) + '</td><td>' + money(r.grossProfit)
+        + '</td><td>' + money(r.cacSpend) + '</td><td>' + money(r.net) + '</td><td>' + money(r.cumulative) + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.band, summary: 'LTV:CAC ' + res.ltvCac + ', payback ' + res.paybackMonths + ' months, break-even month ' + res.breakEvenMonth });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => {
+    $('price').value = CORE.SAMPLE.price; $('churn').value = CORE.SAMPLE.churn; $('margin').value = CORE.SAMPLE.margin;
+    $('cac').value = CORE.SAMPLE.cac; $('new').value = CORE.SAMPLE.newPerMonth; $('months').value = CORE.SAMPLE.months;
+    $('status').textContent = '';
+  };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('unit-economics.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['month', 'active', 'churned', 'mrr', 'gross_profit', 'cac_spend', 'net', 'cumulative']]
+      .concat(last.rows.map((r) => [r.month, r.active, r.churned, r.mrr, r.grossProfit, r.cacSpend, r.net, r.cumulative]));
+    download('cohort.csv', rows.map((r) => r.join(',')).join('\n'), 'text/csv');
+  };
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

@@ -6,8 +6,9 @@
 
 ## Status
 
-- **Phase 1, batch 1 (tools 01-10): built, tested and verified locally.** 112 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
-- **Tools 11-100: planned.** Each has a per-project plan in `PLAN.md` with its problem, input, output, deterministic scope, limits, effort and batch.
+- **Batch 1 (tools 01-10): built, tested and verified.** 112 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
+- **Batch 2 (tools 11-20): built, tested and verified.** 126 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
+- **Tools 21-100: planned.** Each has a per-project plan in `PLAN.md` with its problem, input, output, deterministic scope, limits, effort and batch.
 - **Published where:** this repository is the source. Standalone downloads are packaged with `npm run package` and listed one per tool, at the single price of $100, with no discount codes.
 
 ## What a tool is
@@ -63,16 +64,16 @@ tools/NN-slug/       index.html, README.md, POST.md, tests/core.test.mjs
 8. **Invoice & Purchase Order Discrepancy Checker** — built · [folder](tools/08-invoice-po-checker/) · [readme](tools/08-invoice-po-checker/README.md)
 9. **GDPR Right-to-be-Forgotten Verification Checklist Generator** — built · [folder](tools/09-gdpr-rtbf-checklist/) · [readme](tools/09-gdpr-rtbf-checklist/README.md)
 10. **EU AI Act Compliance Readiness Scorecard** — built · [folder](tools/10-eu-ai-act-scorecard/) · [readme](tools/10-eu-ai-act-scorecard/README.md)
-11. Contract Penalty & Hidden Fee Extractor — planned · [plan](PLAN.md#11-contract-penalty-hidden-fee-extractor)
-12. Cloud Zombie Resource Estimator — planned · [plan](PLAN.md#12-cloud-zombie-resource-estimator)
-13. Cold Email Deliverability & Spam Trigger Checker — planned · [plan](PLAN.md#13-cold-email-deliverability-spam-trigger-checker)
-14. Micro-SaaS Unit Economics & Churn Simulator — planned · [plan](PLAN.md#14-micro-saas-unit-economics-churn-simulator)
-15. Kubernetes YAML Security Misconfiguration Linter — planned · [plan](PLAN.md#15-kubernetes-yaml-security-misconfiguration-linter)
-16. SOC2 / ISO 27001 Vendor Security Questionnaire Helper — planned · [plan](PLAN.md#16-soc2-iso-27001-vendor-security-questionnaire-helper)
-17. Regex & Log Noise Filter Builder — planned · [plan](PLAN.md#17-regex-log-noise-filter-builder)
-18. API Key & Secrets Rotation Scheduler — planned · [plan](PLAN.md#18-api-key-secrets-rotation-scheduler)
-19. RFP Vendor Comparison Matrix Tool — planned · [plan](PLAN.md#19-rfp-vendor-comparison-matrix-tool)
-20. Automated SOP & Meeting Action-Item Formatter — planned · [plan](PLAN.md#20-automated-sop-meeting-action-item-formatter)
+11. **Contract Penalty & Hidden Fee Extractor** — built · [folder](tools/11-contract-penalty-extractor/) · [readme](tools/11-contract-penalty-extractor/README.md)
+12. **Cloud Zombie Resource Estimator** — built · [folder](tools/12-cloud-zombie-estimator/) · [readme](tools/12-cloud-zombie-estimator/README.md)
+13. **Cold Email Deliverability & Spam Trigger Checker** — built · [folder](tools/13-cold-email-checker/) · [readme](tools/13-cold-email-checker/README.md)
+14. **Micro-SaaS Unit Economics & Churn Simulator** — built · [folder](tools/14-unit-economics-simulator/) · [readme](tools/14-unit-economics-simulator/README.md)
+15. **Kubernetes YAML Security Misconfiguration Linter** — built · [folder](tools/15-k8s-yaml-linter/) · [readme](tools/15-k8s-yaml-linter/README.md)
+16. **SOC2 / ISO 27001 Vendor Security Questionnaire Helper** — built · [folder](tools/16-security-questionnaire-helper/) · [readme](tools/16-security-questionnaire-helper/README.md)
+17. **Regex & Log Noise Filter Builder** — built · [folder](tools/17-log-filter-builder/) · [readme](tools/17-log-filter-builder/README.md)
+18. **API Key & Secrets Rotation Scheduler** — built · [folder](tools/18-key-rotation-scheduler/) · [readme](tools/18-key-rotation-scheduler/README.md)
+19. **RFP Vendor Comparison Matrix Tool** — built · [folder](tools/19-rfp-comparison-matrix/) · [readme](tools/19-rfp-comparison-matrix/README.md)
+20. **Automated SOP & Meeting Action-Item Formatter** — built · [folder](tools/20-sop-action-formatter/) · [readme](tools/20-sop-action-formatter/README.md)
 21. Agent Kill-Switch & Circuit-Breaker Policy Generator — planned · [plan](PLAN.md#21-agent-kill-switch-circuit-breaker-policy-generator)
 22. Prompt Injection Defense Test Suite — planned · [plan](PLAN.md#22-prompt-injection-defense-test-suite)
 23. Self-hosted LLM vs API Cost Break-Even Calculator — planned · [plan](PLAN.md#23-self-hosted-llm-vs-api-cost-break-even-calculator)

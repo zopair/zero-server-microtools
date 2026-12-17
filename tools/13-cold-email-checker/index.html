@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Cold Email Deliverability &amp; Spam Trigger Checker — zero-server micro-tools 13</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+input[type=text]{width:100%;font:13px/1.4 ui-sans-serif,system-ui,sans-serif}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 13</div>
+  <h1>Cold Email Deliverability &amp; Spam Trigger Checker</h1>
+  <p class="lede">Paste a cold email and see what a filter sees: the trigger words, the shouting, the link load, the missing opt-out and the subject line that gets cut off on a phone. Every finding says where it is, why it matters and what to change.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="subject">Subject line</label>
+    <input id="subject" type="text" spellcheck="false" placeholder="Subject line">
+    <label for="body" style="margin-top:14px">Body — plain text, exactly as you will send it</label>
+    <textarea id="body" spellcheck="false" style="min-height:190px" placeholder="Paste the email body"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Check the draft</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">Content only. This tool cannot see your domain's authentication records or your sending reputation; the footer and the README say what that costs you.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="findings"></div>
+    <div id="positives"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no upload, no mailbox access. The draft never leaves this page. Limits: this is content analysis only. It does not look up SPF, DKIM or DMARC, does not check your IP or domain reputation, does not send a test message, and cannot predict any provider's filter. Spam rules are heuristics that change; a clean score here is not a delivery guarantee, and a flag is not proof the mail will bounce. Authentication, list hygiene, sending volume and recipient engagement decide most of delivery, and none of them are visible in a draft. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '13-cold-email-checker', title: 'Cold Email Deliverability & Spam Trigger Checker', version: '1.0.0',
+    summary: 'Scores a cold email draft for content-level spam risk: trigger words, shouting, link load, opt-out, subject length and structure.' };
+
+  const WORDS = [
+    ['act now', 8, 'Urgency phrase that filters weight heavily.'],
+    ['apply now', 6, 'Urgency phrase.'],
+    ['buy now', 8, 'Direct-sales phrase.'],
+    ['call now', 6, 'Urgency phrase.'],
+    ['click here', 6, 'Generic link text; also a common spam marker.'],
+    ['click below', 5, 'Generic link text.'],
+    ['limited time', 7, 'Artificial scarcity.'],
+    ['last chance', 7, 'Artificial scarcity.'],
+    ['risk-free', 8, 'Guarantee language.'],
+    ['risk free', 8, 'Guarantee language.'],
+    ['guaranteed', 7, 'Guarantee language.'],
+    ['100% free', 10, 'Guarantee plus shouting.'],
+    ['no obligation', 5, 'Sales-letter phrasing.'],
+    ['no cost', 5, 'Sales-letter phrasing.'],
+    ['make money', 8, 'Classic spam phrase.'],
+    ['work from home', 7, 'Classic spam phrase.'],
+    ['earn extra', 6, 'Classic spam phrase.'],
+    ['congratulations', 8, 'Prize-bait phrasing.'],
+    ['you have won', 10, 'Prize-bait phrasing.'],
+    ['dear friend', 8, 'Impersonal greeting used by bulk senders.'],
+    ['dear sir/madam', 6, 'Impersonal greeting.'],
+    ['to whom it may concern', 5, 'Impersonal greeting.'],
+    ['unsecured', 5, 'Financial-risk phrasing.'],
+    ['lowest price', 6, 'Price claim.'],
+    ['best price', 5, 'Price claim.'],
+    ['cheapest', 5, 'Price claim.'],
+    ['no credit check', 7, 'Financial spam phrase.'],
+    ['viagra', 15, 'Filtered term.'],
+    ['casino', 10, 'Filtered term.'],
+    ['crypto giveaway', 12, 'Filtered term.'],
+  ];
+
+  const SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly', 'cutt.ly', 'rb.gy', 'rebrand.ly'];
+  const LINK = /\b(?:https?|ftp):\/\/[^\s<>"')]+/gi;
+  const BARE = /\b(?:www\.)?(?:[a-z0-9-]+\.)+(?:com|net|org|io|ly|co|dev|ai|app|me|test|sh|so|link|xyz|info|biz)\b(?:\/[^\s<>"')]*)?/gi;
+  const count = (re, s) => (s.match(re) || []).length;
+
+  function links(text) {
+    const trim = (u) => u.replace(/[.,;:]+$/, '');
+    const withScheme = (text.match(LINK) || []).map(trim);
+    // A bare-domain match that sits inside a full URL is the same link, not a second one.
+    const bare = (text.match(BARE) || []).map(trim).filter((b) => !withScheme.some((u) => u.toLowerCase().includes(b.toLowerCase())));
+    return withScheme.concat(bare);
+  }
+  const host = (u) => u.replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').split(/[/?#]/)[0].toLowerCase();
+
+  function check(input = {}) {
+    const subject = String(input.subject == null ? '' : input.subject).trim();
+    const body = String(input.body == null ? '' : input.body).replace(/\r\n/g, '\n');
+    if (subject === '' && body.trim() === '') throw new Error('Nothing to check: fill in at least a subject line or a body.');
+    const findings = [];
+    const positives = [];
+    const add = (code, severity, weight, where, evidence, why, fix) => findings.push({ code, severity, weight, where, evidence, why, fix });
+
+    const bodyLower = body.toLowerCase();
+    const subjectLower = subject.toLowerCase();
+
+    // 1. Trigger words, in subject and body.
+    for (const [phrase, weight, why] of WORDS) {
+      if (subjectLower.includes(phrase)) add('trigger_word', weight >= 8 ? 'high' : 'medium', weight + 4, 'subject', phrase, why + ' In the subject line it counts double.', 'Replace it with the specific thing you are offering.');
+      const hits = bodyLower.split(phrase).length - 1;
+      if (hits > 0) add('trigger_word', weight >= 8 ? 'high' : 'medium', Math.min(weight + (hits - 1) * 2, weight + 8), 'body', phrase + (hits > 1 ? ' ×' + hits : ''), why, 'Say it plainly: what you do, for whom, and what you want next.');
+    }
+
+    // 2. Shouting.
+    const capsWords = (s) => (s.match(/\b[A-Z]{3,}\b/g) || []).filter((w) => !/^(?:API|SaaS|B2B|B2C|CEO|CTO|CFO|ROI|KPI|SLA|SOC2|ISO|AWS|GCP|URL|HTTP|HTTPS|USD|EUR|GBP|PDF|CSV|AI|ML|LLM|CRM|ERP|IT|HR|OK|USA|UK|EU|Q[1-4]|FY\d*)$/.test(w));
+    const capsSubject = capsWords(subject);
+    if (capsSubject.length) add('shouting', 'high', 10, 'subject', capsSubject.join(' '), 'Capitalised words in a subject line read as shouting and are a classic bulk marker.', 'Use sentence case.');
+    const capsBody = capsWords(body);
+    const words = body.split(/\s+/).filter(Boolean).length;
+    if (capsBody.length >= 3 && capsBody.length / Math.max(1, words) > 0.02) add('shouting', 'medium', 6, 'body', capsBody.slice(0, 5).join(' '), 'Several fully capitalised words in the body look like a broadcast.', 'Keep emphasis for one word at most.');
+
+    // 3. Punctuation.
+    const bangsSubject = count(/!/g, subject);
+    if (bangsSubject > 0) add('punctuation', bangsSubject > 1 ? 'high' : 'medium', 4 + bangsSubject * 3, 'subject', '!'.repeat(bangsSubject), 'Exclamation marks in a subject line are one of the strongest content filters.', 'Remove them; let the claim carry the emphasis.');
+    const bangsBody = count(/!/g, body);
+    if (bangsBody > 2) add('punctuation', 'medium', Math.min(3 + bangsBody, 12), 'body', bangsBody + ' exclamation marks', 'Heavy exclamation use correlates with bulk mail.', 'Cut to at most one.');
+
+    // 4. Link load.
+    const found = links(body);
+    const hosts = Array.from(new Set(found.map(host)));
+    if (found.length > 3) add('link_load', 'high', 8 + found.length, 'body', found.length + ' links', 'Many links in a cold first email is the shape of an advertisement.', 'Send one link, the one that matters.');
+    else if (found.length > 1) add('link_load', 'medium', 4, 'body', found.length + ' links', 'More than one link splits attention and raises the bulk score.', 'Keep one primary link.');
+    const short = hosts.filter((h) => SHORTENERS.includes(h));
+    if (short.length) add('link_shortener', 'high', 12, 'body', short.join(', '), 'Shortened links hide the destination, which filters and recipients both treat as a risk.', 'Link to your own domain.');
+
+    // 5. Opt-out.
+    const hasOptOut = /\b(?:unsubscribe|opt[- ]out|no longer (?:wish|want) to (?:receive|hear)|reply stop)\b/i.test(body);
+    if (!hasOptOut) add('no_opt_out', 'high', 12, 'body', 'no opt-out line', 'A cold email without a way out is a compliance problem in most jurisdictions and a complaint magnet.', 'Add one plain sentence with a real way to opt out.');
+
+    // 6. Subject mechanics.
+    if (subject.length > 60) add('subject_length', 'medium', 8, 'subject', subject.length + ' characters', 'Most mobile clients cut the subject around 35-45 characters, so the end is never read.', 'Aim for 40 characters or fewer.');
+    if (subject.length > 0 && subject.length < 12) add('subject_length', 'low', 3, 'subject', subject.length + ' characters', 'A subject this short says nothing about why the mail matters.', 'Name the outcome or the question.');
+    if (/^(?:re|fwd|fw)\s*:/i.test(subject)) add('fake_reply', 'high', 12, 'subject', subject.slice(0, 20), 'A fake reply prefix on a first contact is deceptive and gets reported.', 'Write a real subject.');
+
+    // 7. Structure.
+    if (words > 0 && words < 40) add('too_short', 'low', 3, 'body', words + ' words', 'A very short cold email gives the reader nothing to judge you by.', 'Add one sentence of specific context.');
+    if (words > 400) add('too_long', 'medium', 6, 'body', words + ' words', 'Long first emails are skimmed or deleted.', 'Cut to under 200 words.');
+    if (/<\/?(?:p|div|span|table|br|img)\b/i.test(body)) add('html_pasted', 'medium', 5, 'body', 'HTML tags in the body', 'Rich HTML pasted as plain text arrives as visible tags and looks broken.', 'Paste the plain-text version, or send real HTML from your mail client.');
+    if (/\b(?:dear\s+(?:sir|madam|friend)|to whom it may concern)\b/i.test(bodyLower)) add('generic_greeting', 'medium', 6, 'body', 'generic greeting', 'A greeting that could go to anyone reads as bulk.', 'Use the person\u2019s name, or open with the reason you are writing.');
+
+    // 8. Positives, so the report is not only blame.
+    if (hasOptOut) positives.push('There is a way to opt out.');
+    if (found.length === 1) positives.push('Exactly one link, so the reader knows where to go.');
+    if (subject.length > 0 && subject.length <= 60 && bangsSubject === 0 && capsSubject.length === 0) positives.push('The subject line is short and unpunctuated.');
+    if (words >= 40 && words <= 200) positives.push('The body is in the range people actually read.');
+    if (/\b(?:hi|hello|hey)\s+[A-Z][a-z]+/.test(body)) positives.push('It opens with a name.');
+    if (!/<\/?(?:p|div|span|table|br|img)\b/i.test(body)) positives.push('It is plain text, which survives every client.');
+
+    const score = Math.min(100, findings.reduce((s, f) => s + f.weight, 0));
+    const band = score >= 50 ? 'high' : score >= 25 ? 'medium' : 'low';
+    const order = { high: 0, medium: 1, low: 2 };
+    findings.sort((a, b) => order[a.severity] - order[b.severity] || b.weight - a.weight);
+    const topFixes = findings.slice(0, 3).map((f) => f.fix);
+    const verdict = findings.length === 0
+      ? 'Nothing in this draft trips a content rule. That is about the words, not about whether it will be delivered.'
+      : score + '/100 content risk: ' + findings.filter((f) => f.severity === 'high').length + ' high, '
+        + findings.filter((f) => f.severity === 'medium').length + ' medium, ' + findings.filter((f) => f.severity === 'low').length + ' low. '
+        + (findings[0] ? 'Fix "' + findings[0].code.replace(/_/g, ' ') + '" first.' : '');
+
+    return { findings, positives, topFixes, score, band, verdict,
+      stats: { subjectLength: subject.length, words, links: found.length, hosts, exclamations: bangsBody + bangsSubject, optOut: hasOptOut } };
+  }
+
+  const SAMPLE = {
+    subject: 'ACT NOW — 100% FREE audit, guaranteed results!!!',
+    body: [
+      'Dear Sir/Madam,',
+      '',
+      'We are the lowest price provider in the region and we can guarantee a 40% cut in your cloud spend. Act now, this is a limited time offer and no obligation to you.',
+      '',
+      'Click here to book: bit.ly/3xYzAbC and see our case studies at www.example-consulting.test/cases and our pricing at www.example-consulting.test/pricing',
+      '',
+      'Congratulations on your recent funding round!',
+      '',
+      'Best regards,',
+      'Sales Team',
+    ].join('\n'),
+  };
+
+  return { meta, WORDS, SHORTENERS, check, links, host, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.check({ subject: $('subject').value, body: $('body').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the input: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.stats.words + ' words, ' + res.stats.links + ' link(s)';
+    const cls = res.band === 'high' ? 'bad' : res.band === 'medium' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">CONTENT RISK ' + res.band.toUpperCase() + ' · ' + res.score + '/100</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Subject length</th><th>Words</th><th>Links</th><th>Hosts</th><th>Exclamations</th><th>Opt-out</th></tr>'
+      + '<tr><td>' + res.stats.subjectLength + '</td><td>' + res.stats.words + '</td><td>' + res.stats.links + '</td><td>'
+      + esc(res.stats.hosts.join(', ') || 'none') + '</td><td>' + res.stats.exclamations + '</td><td>' + (res.stats.optOut ? 'present' : 'MISSING') + '</td></tr></table>';
+    $('findings').innerHTML = res.findings.length === 0
+      ? '<h2>Findings</h2><p>No content rule fired.</p>'
+      : '<h2>Findings</h2><table><tr><th>Severity</th><th>Where</th><th>What</th><th>Why it matters</th><th>Change</th></tr>'
+        + res.findings.map((f) => '<tr><td><span class="pill ' + (f.severity === 'high' ? 'bad' : f.severity === 'medium' ? 'warn' : 'ok') + '">' + f.severity.toUpperCase()
+          + '</span></td><td>' + esc(f.where) + '</td><td>' + esc(f.evidence) + '</td><td>' + esc(f.why) + '</td><td>' + esc(f.fix) + '</td></tr>').join('') + '</table>';
+    $('positives').innerHTML = res.positives.length === 0 ? ''
+      : '<h2>What already works</h2><ul>' + res.positives.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>';
+    publish({ ok: true, verdict: res.band, summary: res.score + '/100 content risk, ' + res.findings.length + ' finding(s)' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('subject').value = CORE.SAMPLE.subject; $('body').value = CORE.SAMPLE.body; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('deliverability-report.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('subject').value = CORE.SAMPLE.subject;
+  $('body').value = CORE.SAMPLE.body;
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

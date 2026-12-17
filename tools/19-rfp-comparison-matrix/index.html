@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>RFP Vendor Comparison Matrix — zero-server micro-tools 19</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 19</div>
+  <h1>RFP Vendor Comparison Matrix</h1>
+  <p class="lede">Turn requirement weights and vendor scores into a ranked matrix with the must-have gate applied, the margin between the top two, and the one requirement that actually decides the winner.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="csv">Matrix (CSV) — one row per requirement, one column per vendor</label>
+    <textarea id="csv" spellcheck="false" style="min-height:220px"></textarea>
+    <p class="status" style="margin:8px 0 0">First three columns are <code>requirement, weight, must_have</code>; every column after that is a vendor and holds a score from 0 to 5. <code>must_have</code> accepts yes/no. A blank score means unassessed and is counted as 0 with a warning.</p>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Rank the vendors</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Must-have pass mark<input id="pass" type="number" min="0" max="5" step="1" value="3" style="width:70px"></label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="matrix"></div>
+    <div id="sens"></div>
+    <div id="warnings"></div>
+    <div class="row"><button id="dl">Download matrix (JSON)</button><button id="dlcsv">Download ranking (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no upload. The matrix never leaves this page. Limits: garbage in, garbage out. The scores are your judgement and the weights are your priorities; the tool only does the arithmetic and shows what that arithmetic depends on. A must-have gate is a rule you set, not a legal test, and a sensitivity result says which requirement would change the answer, not which vendor is right. It does not read vendor responses, does not verify a single claim, and does not price anything. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '19-rfp-comparison-matrix', title: 'RFP Vendor Comparison Matrix', version: '1.0.0',
+    summary: 'Weighted vendor scoring with a must-have gate, a ranked matrix, the margin between the top two and the decisive requirement.' };
+
+  const FIXED = ['requirement', 'weight', 'must_have'];
+  const num = (v) => {
+    const s = String(v == null ? '' : v).replace(/[%\s]/g, '');
+    if (s === '') return NaN;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  };
+  const yes = (v) => /^(y|yes|true|1|must|required)$/i.test(String(v || '').trim());
+  const round1 = (n) => Math.round(n * 10) / 10;
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+
+  function rank(text, opts = {}) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) throw new Error('The matrix needs a header row and at least one requirement row.');
+    const header = rows[0].map((h) => h.trim());
+    const lower = header.map((h) => h.toLowerCase());
+    for (const f of FIXED) if (!lower.includes(f)) throw new Error('Missing column "' + f + '". The first three columns must be requirement, weight and must_have.');
+    const vendors = header.slice(3).map((h) => h.trim()).filter(Boolean);
+    if (vendors.length < 2) throw new Error('A comparison needs at least two vendor columns; found ' + vendors.length + '.');
+    const passMark = Number.isFinite(Number(opts.passMark)) ? Number(opts.passMark) : 3;
+
+    const warnings = [];
+    const requirements = [];
+    rows.slice(1).forEach((r, i) => {
+      const line = i + 2;
+      const weight = num(r[1]);
+      if (!Number.isFinite(weight) || weight <= 0) throw new Error('Line ' + line + ': weight "' + String(r[1] || '') + '" must be a positive number.');
+      const scores = {};
+      vendors.forEach((v, vi) => {
+        const raw = r[3 + vi];
+        const s = num(raw);
+        if (String(raw == null ? '' : raw).trim() === '') {
+          warnings.push({ line, requirement: String(r[0]).trim(), message: v + ' has no score for this requirement; counted as 0.' });
+          scores[v] = 0;
+        } else if (!Number.isFinite(s) || s < 0 || s > 5) {
+          throw new Error('Line ' + line + ': the score for ' + v + ' is "' + String(raw) + '", which is not between 0 and 5.');
+        } else scores[v] = s;
+      });
+      requirements.push({ requirement: String(r[0]).trim(), weight, mustHave: yes(r[2]), scores, line });
+    });
+    if (requirements.length === 0) throw new Error('No requirement rows found.');
+
+    const totalWeight = requirements.reduce((s, x) => s + x.weight, 0);
+    const maxPoints = totalWeight * 5;
+
+    const vendorsOut = vendors.map((v) => {
+      const points = requirements.reduce((s, x) => s + x.weight * x.scores[v], 0);
+      const score = Math.round((points / maxPoints) * 1000) / 10;
+      const failed = requirements.filter((x) => x.mustHave && x.scores[v] < passMark);
+      return {
+        vendor: v, points: Math.round(points * 10) / 10, score,
+        qualified: failed.length === 0,
+        failedMustHaves: failed.map((x) => x.requirement),
+        perRequirement: requirements.map((x) => ({ requirement: x.requirement, weight: x.weight, score: x.scores[v], contribution: Math.round(x.weight * x.scores[v] * 10) / 10 })),
+      };
+    });
+
+    const qualified = vendorsOut.filter((v) => v.qualified).sort((a, b) => b.score - a.score || a.vendor.localeCompare(b.vendor));
+    const disqualified = vendorsOut.filter((v) => !v.qualified).sort((a, b) => b.score - a.score);
+    const ranked = qualified.concat(disqualified).map((v, i) => ({ ...v, rank: v.qualified ? i + 1 : null }));
+
+    const top = qualified[0] || null;
+    const second = qualified[1] || null;
+    const margin = top && second ? round1(top.score - second.score) : null;
+
+    let decisive = null;
+    if (top && second) {
+      const gaps = requirements.map((x) => ({
+        requirement: x.requirement, weight: x.weight,
+        gap: round1(((x.weight * (x.scores[top.vendor] - x.scores[second.vendor])) / maxPoints) * 100),
+      }));
+      gaps.sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+      decisive = gaps[0];
+    }
+
+    const ties = [];
+    for (let i = 0; i < qualified.length - 1; i++) {
+      if (round1(qualified[i].score) === round1(qualified[i + 1].score)) ties.push(qualified[i].vendor + ' and ' + qualified[i + 1].vendor);
+    }
+    const nearTie = margin !== null && margin > 0 && margin < 2;
+
+    const verdict = !top
+      ? 'No vendor passes the must-have gate at a pass mark of ' + passMark + '. Either the gate is too strict or nobody in this RFP qualifies.'
+      : top.vendor + ' leads with ' + top.score + '/100' + (second ? ', ' + margin + ' point(s) ahead of ' + second.vendor : ' as the only qualified vendor')
+        + (decisive ? '. The decisive requirement is "' + decisive.requirement + '" (' + (decisive.gap > 0 ? '+' : '') + decisive.gap + ' points).' : '.')
+        + (disqualified.length ? ' ' + disqualified.length + ' vendor(s) failed a must-have.' : '')
+        + (ties.length ? ' Tie between ' + ties.join(', ') + ' on the weighted score.' : nearTie ? ' The margin is under two points: treat this as a tie and decide on something the matrix does not measure.' : '');
+
+    return {
+      vendors: ranked, requirements, warnings, totalWeight, passMark, margin, decisive, ties, nearTie, verdict,
+      qualifiedCount: qualified.length, disqualifiedCount: disqualified.length,
+      winner: top ? top.vendor : null,
+    };
+  }
+
+  const SAMPLE = [
+    'requirement,weight,must_have,Nimbus Cloud,Vertex Data,Orbit Hosting',
+    'SOC 2 Type II report available,10,yes,5,4,2',
+    'Data residency in the EU,8,yes,4,5,3',
+    'Per-seat price under 40 EUR,6,no,3,2,5',
+    'Native SSO with our identity provider,7,yes,5,3,2',
+    'Documented API with sandbox,5,no,4,4,3',
+    'Named support contact with a 4 hour SLA,6,no,3,4,2',
+    'Migration tooling included,4,no,2,5,3',
+    'Roadmap fits our 2027 plan,3,no,4,3,2',
+    'Exit clause with data export,5,no,3,3,4',
+    'References in our sector,2,no,3,5,1',
+  ].join('\n');
+
+  return { meta, FIXED, parseCsv, rank, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.rank($('csv').value, { passMark: $('pass').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the matrix: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.vendors.length + ' vendor(s), ' + res.requirements.length + ' requirement(s)';
+    const cls = res.qualifiedCount === 0 ? 'bad' : res.nearTie ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + (res.winner ? esc(res.winner.toUpperCase()) + ' · ' + res.vendors[0].score + '/100' : 'NO QUALIFIED VENDOR') + '</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Winner</th><th>Score</th><th>Margin</th><th>Qualified</th><th>Failed a must-have</th><th>Total weight</th><th>Pass mark</th></tr>'
+      + '<tr><td>' + esc(res.winner || '-') + '</td><td>' + (res.vendors[0] ? res.vendors[0].score : '-') + '</td><td>' + (res.margin === null ? '-' : res.margin) + '</td><td>'
+      + res.qualifiedCount + '</td><td>' + res.disqualifiedCount + '</td><td>' + res.totalWeight + '</td><td>' + res.passMark + '</td></tr></table>';
+    $('matrix').innerHTML = '<h2>Ranked matrix</h2><table><tr><th>Rank</th><th>Vendor</th><th>Weighted score</th><th>Points</th><th>Status</th><th>Must-haves failed</th></tr>'
+      + res.vendors.map((v) => '<tr><td>' + (v.rank || '—') + '</td><td>' + esc(v.vendor) + '</td><td>' + v.score + '</td><td>' + v.points + '</td><td><span class="pill '
+        + (v.qualified ? 'ok' : 'bad') + '">' + (v.qualified ? 'QUALIFIED' : 'DISQUALIFIED') + '</span></td><td>' + esc(v.failedMustHaves.join('; ') || '-') + '</td></tr>').join('') + '</table>';
+    $('sens').innerHTML = '<h2>What decides it</h2><table><tr><th>Requirement</th><th>Weight</th>' + res.vendors.slice(0, 3).map((v) => '<th>' + esc(v.vendor) + '</th>').join('') + '</tr>'
+      + res.requirements.map((r) => '<tr><td>' + esc(r.requirement) + (r.mustHave ? ' <span class="pill warn">MUST</span>' : '') + '</td><td>' + r.weight + '</td>'
+        + res.vendors.slice(0, 3).map((v) => '<td>' + r.scores[v.vendor] + '</td>').join('') + '</tr>').join('') + '</table>'
+      + (res.decisive ? '<p class="status">The gap between the top two turns on <strong>' + esc(res.decisive.requirement) + '</strong> (' + (res.decisive.gap > 0 ? '+' : '') + res.decisive.gap + ' points). Change that score and the ranking can flip.</p>' : '');
+    $('warnings').innerHTML = res.warnings.length === 0 ? ''
+      : '<h2>Unassessed cells</h2><table><tr><th>Line</th><th>Requirement</th><th>What is missing</th></tr>'
+        + res.warnings.map((w) => '<tr><td>' + w.line + '</td><td>' + esc(w.requirement) + '</td><td>' + esc(w.message) + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.winner ? 'ranked' : 'none', summary: (res.winner || 'no winner') + ' at ' + (res.vendors[0] ? res.vendors[0].score : 0) + '/100, margin ' + res.margin });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('csv').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('rfp-matrix.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['rank', 'vendor', 'weighted_score', 'points', 'qualified', 'failed_must_haves']]
+      .concat(last.vendors.map((v) => [v.rank || '', v.vendor, v.score, v.points, v.qualified ? 'yes' : 'no', v.failedMustHaves.join('; ')]));
+    download('rfp-ranking.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

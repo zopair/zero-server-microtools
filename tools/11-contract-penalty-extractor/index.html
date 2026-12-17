@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Contract Penalty &amp; Hidden Fee Extractor — zero-server micro-tools 11</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 11</div>
+  <h1>Contract Penalty &amp; Hidden Fee Extractor</h1>
+  <p class="lede">Paste a supplier contract and get the clauses that cost money if nobody acts: auto-renewal, notice windows, penalties, escalators and the fees that hide in the annex. Each hit is quoted, explained and turned into the question to ask.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="doc">Contract text — paste the whole agreement, or the clauses you were sent</label>
+    <textarea id="doc" spellcheck="false" placeholder="Paste contract text here"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Extract clauses</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">Plain text only. A PDF opened in a viewer will not paste cleanly: export or copy the text first.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="findings"></div>
+    <div id="fees"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no upload. The contract text never leaves this page. Limits: it is a keyword and pattern matcher over plain text, not a lawyer and not a parser for PDF layout, tables or scanned documents. It flags candidate clauses with the sentence that triggered them; it does not interpret a clause, does not decide whether a clause is enforceable in any jurisdiction, and misses anything worded outside its patterns. Read the flagged sentences in the original. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '11-contract-penalty-extractor', title: 'Contract Penalty & Hidden Fee Extractor', version: '1.0.0',
+    summary: 'Flags penalty, auto-renewal, escalator and hidden-fee clauses in pasted contract text, with the quoted sentence, the risk and the question to ask.' };
+
+  const RULES = [
+    { type: 'auto_renewal', label: 'Auto-renewal', severity: 'high', weight: 18,
+      re: /\b(?:auto(?:matic(?:ally)?)?[- ]?renew\w*|renew(?:ed|al|s)?\s+(?:automatically\s+)?for\s+(?:a\s+)?(?:further|additional|successive|another|equal)\s+(?:term|period|year)|shall\s+be\s+renewed)\b/i,
+      why: 'The contract extends itself unless someone acts inside the notice window.',
+      ask: 'What is the exact notice window and the renewal length, and who owns the cancel date?' },
+    { type: 'notice_period', label: 'Notice period', severity: 'medium', weight: 10,
+      re: /\b\d+\)?\s*(?:calendar\s+|business\s+|working\s+)?(?:days?|weeks?|months?)\b[^.;]{0,60}\b(?:prior\s+)?(?:written\s+)?notice\b|\bnotice\s+(?:period\s+)?of\s+\d+\s*(?:days?|weeks?|months?)\b/i,
+      why: 'A notice window sets the last day you can leave without a fee.',
+      ask: 'Does the notice have to be received, not sent, by that date, and by what channel?' },
+    { type: 'late_payment_interest', label: 'Late-payment interest', severity: 'medium', weight: 12,
+      re: /\b(?:late|overdue|past\s+due|delinquent)\b[^.]{0,80}\b(?:interest|charge|fee|penalt)\w*|\binterest\s+(?:at|of)\s+(?:\d+(?:\.\d+)?)\s*(?:%|per\s?cent)/i,
+      why: 'Interest compounds against you on any invoice the finance team misses.',
+      ask: 'What is the rate, from which day does it run, and is it simple or compounding?' },
+    { type: 'price_escalation', label: 'Price escalation', severity: 'high', weight: 14,
+      re: /\b(?:price|fee|rate|charge)s?\b[^.;]{0,80}\b(?:increase|escalat|uplift|index|CPI|RPI|adjust)\w*|\b(?:increase|escalat|uplift|adjust)\w*\b[^.;]{0,80}\b(?:price|fee|rate|charge)s?\b|\b(?:CPI|RPI|inflation)\b[^.;]{0,60}\b(?:increase|adjust|uplift)\w*/i,
+      why: 'A price escalator raises the run-rate without a new signature.',
+      ask: 'What is the cap, which index, and can it rise more than once a year?' },
+    { type: 'penalty', label: 'Penalty or liquidated damages', severity: 'high', weight: 16,
+      re: /\b(?:liquidated\s+damages|penalt(?:y|ies)|service\s+credits?|late\s+delivery\s+(?:fee|charge)|shortfall\s+(?:fee|charge))\b/i,
+      why: 'A penalty clause turns a missed date or level into an invoice.',
+      ask: 'What triggers it, is it a cap or per-occurrence, and is it your only remedy?' },
+    { type: 'early_termination_fee', label: 'Early-termination fee', severity: 'high', weight: 16,
+      re: /\b(?:early\s+termination|termination\s+(?:fee|charge|penalty)|remaining\s+(?:term|value)|termination\s+for\s+convenience)\b/i,
+      why: 'Leaving early has a price, usually the rest of the term.',
+      ask: 'Is the fee the remaining fees, a flat sum, or both, and does it survive a breach by the supplier?' },
+    { type: 'minimum_commitment', label: 'Minimum commitment', severity: 'high', weight: 14,
+      re: /\b(?:minimum\s+(?:purchase|commitment|volume|spend|quantity)|take[- ]or[- ]pay|committed\s+(?:volume|spend|quantity))\b/i,
+      why: 'You owe the committed volume even if you use less.',
+      ask: 'Is unused commitment carried forward, refundable, or lost at the end of the term?' },
+    { type: 'hidden_fee', label: 'Administrative or ancillary fee', severity: 'medium', weight: 12,
+      re: /\b(?:administrative|admin|processing|onboarding|set-?up|implementation|restocking|reinstatement|reactivation|expedite|audit|travel|documentation)\s+(?:fee|charge|cost)s?\b/i,
+      why: 'These fees sit outside the headline price and are easy to miss in a budget.',
+      ask: 'Is it one-off or recurring, per what unit, and is it capped?' },
+    { type: 'unilateral_change', label: 'Unilateral change right', severity: 'high', weight: 12,
+      re: /\b(?:reserve[sd]?\s+the\s+right|entitled)\s+to\s+(?:change|modify|amend|vary|update|adjust|increase)\b|\bmay\s+(?:change|modify|amend|vary|adjust)\s+(?:these\s+)?terms\b/i,
+      why: 'The other side can change the terms you signed without your agreement.',
+      ask: 'What notice must they give, and can you terminate without a fee if you reject the change?' },
+    { type: 'uncapped_liability', label: 'Uncapped or unlimited liability', severity: 'high', weight: 18,
+      re: /\b(?:unlimited|uncapped|no\s+limit)\s+(?:liability|damages)\b|\bliability\s+(?:shall\s+)?not\s+be\s+(?:limited|excluded)\b|\bindemnif\w*\b[^.]{0,60}\b(?:all|any)\s+(?:claims|losses|damages)\b/i,
+      why: 'No cap means the exposure is whatever the other side claims.',
+      ask: 'Is there a liability cap, what is it a multiple of, and what sits outside it?' },
+    { type: 'exclusivity', label: 'Exclusivity or non-compete', severity: 'medium', weight: 8,
+      re: /\b(?:exclusiv\w+|shall\s+not\s+(?:offer|sell|supply|provide)\s+to|non[- ]compete|sole\s+supplier)\b/i,
+      why: 'Exclusivity limits who else you can buy from or sell to.',
+      ask: 'What is the scope, the territory and the term, and what ends it?' },
+    { type: 'cost_shifting', label: 'Cost shifted to you', severity: 'low', weight: 6,
+      re: /\b(?:at\s+(?:the\s+)?(?:customer|customer's|client's|buyer's)\s+(?:sole\s+)?(?:cost|expense)s?\b|reimburs\w+\s+(?:all\s+)?(?:reasonable\s+)?(?:costs|expenses)\b)/i,
+      why: 'A cost-shifting clause makes you pay for their work or their audit.',
+      ask: 'Which costs, on what trigger, and is there a cap or a prior approval step?' },
+  ];
+
+  const ABBR = /\b(Inc|Ltd|LLC|Co|Corp|PLC|No|Art|Sec|Sect|Para|Cl|Ref|Fig|Approx|Mr|Mrs|Ms|Dr|vs|al|e\.g|i\.e|etc)\./gi;
+
+  function splitSentences(text) {
+    // Protect abbreviation dots one-for-one so offsets stay valid, then split.
+    const guarded = text.replace(ABBR, (m) => m.slice(0, -1) + '\u0001');
+    const out = [];
+    const boundary = /[.!?;](?=\s|$)|\n+/g;
+    let start = 0;
+    let m;
+    while ((m = boundary.exec(guarded)) !== null) {
+      const end = m.index + (m[0] === '\n' ? 0 : 1);
+      const raw = text.slice(start, end).trim();
+      if (raw) out.push(raw);
+      start = m.index + m[0].length;
+    }
+    const tail = text.slice(start).trim();
+    if (tail) out.push(tail);
+    return out.filter((s) => s.length > 1);
+  }
+
+  const MONEY = /(?:(?:USD|EUR|GBP|EGP|AED|SAR)\s?\d[\d,]*(?:\.\d{1,2})?|[$€£]\s?\d[\d,]*(?:\.\d{1,2})?|\b\d[\d,]*(?:\.\d{1,2})?\s?(?:USD|EUR|GBP|EGP|AED|SAR)\b)/gi;
+  const PERCENT = /\b\d+(?:[.,]\d+)?\s*(?:%|per\s?cent|percent)/gi;
+  const PERIOD = /\b\d+\s*(?:calendar\s+|business\s+|working\s+)?(?:days?|weeks?|months?|years?)\b/gi;
+
+  const uniq = (a) => Array.from(new Set(a));
+
+  function extract(text, opts = {}) {
+    if (typeof text !== 'string' || text.trim() === '') throw new Error('Paste the contract text first.');
+    const clean = text.replace(/\r\n/g, '\n');
+    if (clean.trim().length < 40) throw new Error('That is too short to be a contract: paste at least a paragraph of clause text.');
+    const maxQuote = opts.maxQuote || 260;
+    const sentences = splitSentences(clean);
+    const findings = [];
+    const seen = new Set();
+    for (const sentence of sentences) {
+      // A section heading ("Penalties.", "Minimum Commitment.") is not a clause: it has no verb.
+      const words = sentence.split(/\s+/).filter(Boolean).length;
+      if (words < 4 && !/\d/.test(sentence)) continue;
+      for (const rule of RULES) {
+        if (!rule.re.test(sentence)) continue;
+        const key = rule.type + '|' + sentence.slice(0, 80).toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        findings.push({
+          type: rule.type, label: rule.label, severity: rule.severity, weight: rule.weight,
+          quote: sentence.length > maxQuote ? sentence.slice(0, maxQuote - 1).trimEnd() + '…' : sentence,
+          why: rule.why, ask: rule.ask,
+          amounts: uniq(sentence.match(MONEY) || []),
+          percents: uniq(sentence.match(PERCENT) || []),
+          periods: uniq(sentence.match(PERIOD) || []),
+        });
+      }
+    }
+    const order = { high: 0, medium: 1, low: 2 };
+    findings.sort((a, b) => order[a.severity] - order[b.severity] || b.weight - a.weight || a.type.localeCompare(b.type));
+
+    const counts = { high: 0, medium: 0, low: 0 };
+    for (const f of findings) counts[f.severity]++;
+    const score = Math.min(100, findings.reduce((s, f) => s + f.weight, 0));
+    const band = score >= 60 ? 'high' : score >= 25 ? 'elevated' : score > 0 ? 'low' : 'none';
+
+    const fees = [];
+    const seenFee = new Set();
+    for (const sentence of sentences) {
+      const amounts = uniq((sentence.match(MONEY) || []).concat(sentence.match(PERCENT) || []));
+      if (!amounts.length) continue;
+      const quote = sentence.length > maxQuote ? sentence.slice(0, maxQuote - 1).trimEnd() + '…' : sentence;
+      const key = amounts.join('|') + '|' + quote.slice(0, 60);
+      if (seenFee.has(key)) continue;
+      seenFee.add(key);
+      const labelled = findings.find((f) => quote.startsWith(f.quote.slice(0, 40)) || f.quote.startsWith(quote.slice(0, 40)));
+      fees.push({ amounts, quote, context: labelled ? labelled.label : 'unlabelled amount' });
+    }
+
+    const types = uniq(findings.map((f) => f.type));
+    const verdict = findings.length === 0
+      ? 'No penalty, renewal, escalator or fee clause matched. That is a result about this text, not a clean contract: read it.'
+      : findings.length + ' clause(s) to check: ' + counts.high + ' high, ' + counts.medium + ' medium, ' + counts.low + ' low. '
+        + (counts.high ? 'The high ones are where money leaves without a decision.' : 'No high-risk clause matched; the medium ones still need an owner.');
+
+    return { findings, fees, counts, score, band, types, verdict,
+      sentencesScanned: sentences.length, characters: clean.length, maxQuote };
+  }
+
+  const SAMPLE = [
+    'MASTER SERVICES AGREEMENT (extract)',
+    '',
+    '4. Term and Renewal. The Initial Term is twelve (12) months from the Effective Date and shall be renewed automatically for a further term of twelve (12) months unless either party gives ninety (90) days written notice before the end of the then-current term.',
+    '',
+    '5. Fees. The annual fee is USD 48,000 payable in quarterly instalments. Supplier may increase the fee annually by up to 8% or by CPI, whichever is higher, on thirty (30) days notice.',
+    '',
+    '6. Late Payment. Invoices unpaid after 30 days bear interest at 2% per month, compounded monthly, and Customer shall reimburse Supplier for all reasonable costs of collection.',
+    '',
+    '7. Minimum Commitment. Customer commits to a minimum purchase of 500 units per quarter (take-or-pay). Shortfall charges apply at the unit price in effect at quarter end.',
+    '',
+    '8. Termination. Customer may terminate for convenience only on payment of an early termination fee equal to the fees remaining in the then-current term. Supplier reserves the right to change these terms on notice.',
+    '',
+    '9. Penalties. Late delivery attracts liquidated damages of 0.5% of the order value per day, capped at 10%.',
+    '',
+    '10. Onboarding. A one-off onboarding fee of EUR 2,500 applies, plus an administrative fee of USD 150 per change order.',
+    '',
+    '11. Liability. Supplier liability shall not be limited in respect of any breach of clause 5.',
+  ].join('\n');
+
+  return { meta, RULES, splitSentences, extract, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.extract($('doc').value); }
+    catch (e) {
+      $('status').textContent = 'Check the input: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.sentencesScanned + ' sentence(s) scanned';
+    const cls = res.band === 'high' ? 'bad' : res.band === 'elevated' || res.band === 'low' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">RISK ' + esc(res.band.toUpperCase()) + ' · ' + res.score + '/100</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>High</th><th>Medium</th><th>Low</th><th>Distinct clause types</th><th>Amounts found</th><th>Characters</th></tr>'
+      + '<tr><td>' + res.counts.high + '</td><td>' + res.counts.medium + '</td><td>' + res.counts.low + '</td><td>' + res.types.length + '</td><td>' + res.fees.length + '</td><td>' + res.characters.toLocaleString('en-US') + '</td></tr></table>';
+    $('findings').innerHTML = res.findings.length === 0
+      ? '<h2>Clauses</h2><p>Nothing matched. Widen the paste to the whole agreement before you trust that.</p>'
+      : '<h2>Clauses to check</h2><table><tr><th>Severity</th><th>Type</th><th>What the text says</th><th>Why it matters</th><th>What to ask</th></tr>'
+        + res.findings.map((f) => '<tr><td><span class="pill ' + (f.severity === 'high' ? 'bad' : f.severity === 'medium' ? 'warn' : 'ok') + '">' + f.severity.toUpperCase() + '</span></td><td>' + esc(f.label) + '</td><td>' + esc(f.quote) + '</td><td>' + esc(f.why) + '</td><td>' + esc(f.ask) + '</td></tr>').join('') + '</table>';
+    $('fees').innerHTML = res.fees.length === 0
+      ? '<h2>Fee schedule</h2><p>No money amount or percentage found in the text.</p>'
+      : '<h2>Fee schedule</h2><table><tr><th>Amount</th><th>Clause</th><th>Sentence</th></tr>'
+        + res.fees.map((f) => '<tr><td>' + esc(f.amounts.join(' · ')) + '</td><td>' + esc(f.context) + '</td><td>' + esc(f.quote) + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.band, summary: res.counts.high + ' high / ' + res.counts.medium + ' medium / ' + res.counts.low + ' low, score ' + res.score });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('doc').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('contract-clauses.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('doc').value = CORE.SAMPLE;
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

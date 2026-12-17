@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>API Key &amp; Secrets Rotation Scheduler — zero-server micro-tools 18</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 18</div>
+  <h1>API Key &amp; Secrets Rotation Scheduler</h1>
+  <p class="lede">Feed it a key inventory and it tells you which keys are past their rotation window, which are due in the next fortnight, who owns each one, and which to rotate first when you can only do three this week.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="csv">Key inventory (CSV)</label>
+    <textarea id="csv" spellcheck="false" style="min-height:200px"></textarea>
+    <p class="status" style="margin:8px 0 0">Columns: <code>key_id, service, owner, created_date, last_rotated, rotation_days, scope, exposure, criticality</code>. Dates are <code>YYYY-MM-DD</code>. <code>scope</code> is prod, staging or dev; <code>exposure</code> is none, unknown, public or in_repo; <code>criticality</code> is high, medium or low. Never paste the key itself: this tool only needs the inventory.</p>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Build the schedule</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">As of<input id="asof" type="date" style="width:160px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Due soon within days<input id="soon" type="number" min="1" max="90" step="1" value="14" style="width:80px"></label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="order"></div>
+    <div id="calendar"></div>
+    <div id="owners"></div>
+    <div id="warnings"></div>
+    <div class="row"><button id="dl">Download schedule (JSON)</button><button id="dlcsv">Download schedule (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no vault access, no provider API. The inventory never leaves this page, and no secret belongs in it: give it ids, dates and owners only. Limits: it schedules, it does not rotate anything, it cannot read your vault and it does not verify that a rotation actually happened. Dates are taken as written, so a wrong last_rotated date produces a confident wrong schedule. Exposure is whatever you recorded, not what the tool measured. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '18-key-rotation-scheduler', title: 'API Key & Secrets Rotation Scheduler', version: '1.0.0',
+    summary: 'Turns a key inventory into a rotation schedule: overdue keys, due-soon keys, a risk-ordered worklist and an owner chase list.' };
+
+  const COLUMNS = ['key_id', 'service', 'owner', 'created_date', 'last_rotated', 'rotation_days', 'scope', 'exposure', 'criticality'];
+  const REQUIRED = ['key_id', 'service', 'owner', 'last_rotated', 'rotation_days'];
+  const DAY = 86400000;
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+
+  function toDate(s) {
+    const m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const d = new Date(t);
+    if (d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) return null;
+    return t;
+  }
+  const fmt = (t) => new Date(t).toISOString().slice(0, 10);
+
+  const EXPOSURE = { in_repo: 40, public: 40, leaked: 45, unknown: 18, none: 0 };
+  const SCOPE = { prod: 25, production: 25, staging: 10, stage: 10, dev: 5, development: 5, test: 5 };
+  const CRIT = { high: 20, medium: 10, low: 5 };
+
+  function schedule(text, opts = {}) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) throw new Error('The inventory needs a header row and at least one key row.');
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = {};
+    for (const c of COLUMNS) idx[c] = header.indexOf(c);
+    for (const c of REQUIRED) if (idx[c] < 0) throw new Error('Missing column "' + c + '". Expected: ' + COLUMNS.join(', ') + '.');
+    const asOf = opts.asOf ? toDate(opts.asOf) : Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+    if (asOf === null) throw new Error('The "as of" date must be written as YYYY-MM-DD.');
+    const soonDays = Number.isFinite(Number(opts.soonDays)) ? Math.max(1, Math.min(90, Number(opts.soonDays))) : 14;
+
+    const keys = [], warnings = [];
+    rows.slice(1).forEach((r, i) => {
+      const line = i + 2;
+      const get = (c) => (idx[c] >= 0 ? String(r[idx[c]] || '').trim() : '');
+      const id = get('key_id') || 'row ' + line;
+      const last = toDate(get('last_rotated'));
+      const days = Number(get('rotation_days'));
+      if (last === null) { warnings.push({ line, key: id, message: 'last_rotated "' + get('last_rotated') + '" is not a YYYY-MM-DD date, so this key is out of the schedule.' }); return; }
+      if (!Number.isFinite(days) || days <= 0) { warnings.push({ line, key: id, message: 'rotation_days "' + get('rotation_days') + '" is not a positive number, so this key is out of the schedule.' }); return; }
+      const created = toDate(get('created_date'));
+      const scope = get('scope').toLowerCase() || 'unknown';
+      const exposure = get('exposure').toLowerCase() || 'unknown';
+      const crit = get('criticality').toLowerCase() || 'medium';
+      if (!(scope in SCOPE)) warnings.push({ line, key: id, message: 'scope "' + scope + '" is not prod, staging or dev; treated as unknown.' });
+      if (!(exposure in EXPOSURE)) warnings.push({ line, key: id, message: 'exposure "' + exposure + '" is not none, unknown, public or in_repo; treated as unknown.' });
+
+      const due = last + days * DAY;
+      const daysLeft = Math.round((due - asOf) / DAY);
+      const ageDays = Math.round((asOf - last) / DAY);
+      const status = daysLeft < 0 ? 'overdue' : daysLeft <= soonDays ? 'due_soon' : 'ok';
+      const overdueBy = daysLeft < 0 ? -daysLeft : 0;
+      const risk = (EXPOSURE[exposure] !== undefined ? EXPOSURE[exposure] : EXPOSURE.unknown)
+        + (SCOPE[scope] !== undefined ? SCOPE[scope] : 10)
+        + (CRIT[crit] !== undefined ? CRIT[crit] : CRIT.medium)
+        + Math.min(30, Math.round(overdueBy / 5) * 5);
+      keys.push({
+        id, service: get('service'), owner: get('owner') || 'unassigned', scope, exposure, criticality: crit,
+        lastRotated: fmt(last), created: created === null ? null : fmt(created), rotationDays: days,
+        due: fmt(due), daysLeft, ageDays, status, overdueBy, risk: Math.min(100, risk),
+        why: 'Exposure ' + exposure + ' (' + (EXPOSURE[exposure] || EXPOSURE.unknown) + '), scope ' + scope + ' (' + (SCOPE[scope] || 10) + '), criticality ' + crit + ' (' + (CRIT[crit] || CRIT.medium) + ')'
+          + (overdueBy ? ', ' + overdueBy + ' day(s) overdue' : ''),
+      });
+    });
+    if (keys.length === 0) throw new Error('No usable key rows: every row had an unreadable date or rotation window.');
+
+    keys.sort((a, b) => b.risk - a.risk || b.overdueBy - a.overdueBy || a.id.localeCompare(b.id));
+    keys.forEach((k, i) => { k.rank = i + 1; });
+
+    const counts = { overdue: 0, due_soon: 0, ok: 0 };
+    for (const k of keys) counts[k.status]++;
+    const prodOverdue = keys.filter((k) => k.status === 'overdue' && k.scope === 'prod').length;
+    const compliant = Math.round((counts.ok / keys.length) * 100);
+
+    const buckets = new Map();
+    for (const k of keys) {
+      if (k.status === 'overdue') continue;
+      if (k.daysLeft > 90) continue;
+      const month = k.due.slice(0, 7);
+      if (!buckets.has(month)) buckets.set(month, []);
+      buckets.get(month).push(k);
+    }
+    const calendar = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([month, list]) => ({ month, count: list.length, keys: list.map((k) => k.id) }));
+
+    const byOwner = {};
+    for (const k of keys) {
+      if (k.status === 'ok') continue;
+      byOwner[k.owner] = byOwner[k.owner] || { owner: k.owner, count: 0, overdue: 0, worst: null };
+      byOwner[k.owner].count++;
+      if (k.status === 'overdue') byOwner[k.owner].overdue++;
+      if (!byOwner[k.owner].worst || k.risk > byOwner[k.owner].worst.risk) byOwner[k.owner].worst = k;
+    }
+    const owners = Object.values(byOwner).sort((a, b) => b.overdue - a.overdue || b.count - a.count);
+
+    const verdict = counts.overdue === 0 && counts.due_soon === 0
+      ? 'Every key is inside its rotation window as of ' + fmt(asOf) + '. ' + keys.length + ' key(s) tracked.'
+      : counts.overdue + ' key(s) past their window and ' + counts.due_soon + ' due within ' + soonDays + ' days, as of ' + fmt(asOf) + '. '
+        + (prodOverdue ? prodOverdue + ' of the overdue keys are production.' : 'None of the overdue keys are marked production.')
+        + ' Rotate in risk order, starting with ' + keys[0].id + '.';
+
+    return { keys, counts, calendar, owners, warnings, compliant, prodOverdue, soonDays, asOf: fmt(asOf), verdict,
+      worst: keys[0], next: keys.filter((k) => k.status !== 'ok').slice(0, 3).map((k) => k.id) };
+  }
+
+  const SAMPLE = [
+    'key_id,service,owner,created_date,last_rotated,rotation_days,scope,exposure,criticality',
+    'stripe-prod-live,payments,payments@acme.test,2024-03-02,2026-06-01,90,prod,in_repo,high',
+    'aws-deploy-ci,deploy,platform@acme.test,2024-01-10,2026-11-20,180,prod,unknown,high',
+    'sendgrid-mailer,notifications,platform@acme.test,2025-02-14,2026-10-01,90,prod,none,medium',
+    'github-actions-token,ci,platform@acme.test,2025-05-05,2026-12-05,30,staging,unknown,low',
+    'maps-geocode,maps,data@acme.test,2025-06-01,2026-09-15,365,prod,none,low',
+    'legacy-sftp,integrations,data@acme.test,2023-08-19,2025-08-19,365,prod,public,high',
+    'analytics-readonly,analytics,data@acme.test,2025-09-09,2026-12-10,90,dev,none,low',
+    'webhook-signing,payments,payments@acme.test,2025-01-01,not-a-date,90,prod,none,high',
+  ].join('\n');
+
+  return { meta, COLUMNS, parseCsv, toDate, schedule, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.schedule($('csv').value, { asOf: $('asof').value, soonDays: $('soon').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the inventory: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.keys.length + ' key(s) as of ' + res.asOf;
+    const cls = res.counts.overdue ? 'bad' : res.counts.due_soon ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.counts.overdue + ' OVERDUE · ' + res.counts.due_soon + ' DUE SOON</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Keys</th><th>Overdue</th><th>Due within ' + res.soonDays + ' days</th><th>Inside window</th><th>Compliant</th><th>Production overdue</th></tr>'
+      + '<tr><td>' + res.keys.length + '</td><td>' + res.counts.overdue + '</td><td>' + res.counts.due_soon + '</td><td>' + res.counts.ok + '</td><td>'
+      + res.compliant + '%</td><td>' + res.prodOverdue + '</td></tr></table>';
+    $('order').innerHTML = '<h2>Rotation order — risk first</h2><table><tr><th>#</th><th>Key</th><th>Service</th><th>Status</th><th>Due</th><th>Days left</th><th>Risk</th><th>Why</th><th>Owner</th></tr>'
+      + res.keys.map((k) => '<tr><td>' + k.rank + '</td><td>' + esc(k.id) + '</td><td>' + esc(k.service) + '</td><td><span class="pill '
+        + (k.status === 'overdue' ? 'bad' : k.status === 'due_soon' ? 'warn' : 'ok') + '">' + k.status.replace('_', ' ').toUpperCase() + '</span></td><td>' + k.due
+        + '</td><td>' + k.daysLeft + '</td><td>' + k.risk + '</td><td>' + esc(k.why) + '</td><td>' + esc(k.owner) + '</td></tr>').join('') + '</table>';
+    $('calendar').innerHTML = res.calendar.length === 0 ? ''
+      : '<h2>Next 90 days</h2><table><tr><th>Month</th><th>Keys due</th><th>Which</th></tr>'
+        + res.calendar.map((c) => '<tr><td>' + c.month + '</td><td>' + c.count + '</td><td>' + esc(c.keys.join(', ')) + '</td></tr>').join('') + '</table>';
+    $('owners').innerHTML = res.owners.length === 0 ? ''
+      : '<h2>Who to chase</h2><table><tr><th>Owner</th><th>Keys needing action</th><th>Overdue</th><th>Worst key</th></tr>'
+        + res.owners.map((o) => '<tr><td>' + esc(o.owner) + '</td><td>' + o.count + '</td><td>' + o.overdue + '</td><td>' + esc(o.worst.id + ' (risk ' + o.worst.risk + ')') + '</td></tr>').join('') + '</table>';
+    $('warnings').innerHTML = res.warnings.length === 0 ? ''
+      : '<h2>Rows out of the schedule</h2><table><tr><th>Line</th><th>Key</th><th>What is wrong</th></tr>'
+        + res.warnings.map((w) => '<tr><td>' + w.line + '</td><td>' + esc(w.key) + '</td><td>' + esc(w.message) + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.counts.overdue ? 'overdue' : 'current', summary: res.counts.overdue + ' overdue, ' + res.counts.due_soon + ' due soon, ' + res.compliant + '% compliant' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('csv').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('rotation-schedule.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['rank', 'key_id', 'service', 'owner', 'status', 'due', 'days_left', 'risk', 'scope', 'exposure']]
+      .concat(last.keys.map((k) => [k.rank, k.id, k.service, k.owner, k.status, k.due, k.daysLeft, k.risk, k.scope, k.exposure]));
+    download('rotation-schedule.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  $('sample').onclick();
+  $('asof').value = '2026-12-17';
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

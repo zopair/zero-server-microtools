@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Cloud Zombie Resource Estimator — zero-server micro-tools 12</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 12</div>
+  <h1>Cloud Zombie Resource Estimator</h1>
+  <p class="lede">Feed it a billing or inventory export and it names the instances, volumes, GPUs and snapshots that keep billing after the work stopped: what each one costs a month, why it looks idle, how sure the tool is, and the order to shut them down in.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="csv">Resource export (CSV)</label>
+    <textarea id="csv" spellcheck="false" style="min-height:180px"></textarea>
+    <p class="status" style="margin:8px 0 0">Columns: <code>resource_id, type, state, age_days, cpu_avg_pct, monthly_cost, attached, last_used_days, owner</code>. Leave a cell empty when the export has no value for it; an empty utilisation cell is reported as a data gap, never treated as zero.</p>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Find zombies</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Idle below CPU %<input id="cpu" type="number" min="0" max="100" step="1" value="5" style="width:70px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Unused for days<input id="stale" type="number" min="1" step="10" value="90" style="width:80px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Snapshot age<input id="snap" type="number" min="1" step="30" value="180" style="width:80px"></label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="candidates"></div>
+    <div id="owners"></div>
+    <div id="warnings"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button><button id="dlcsv">Download action list (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no cloud credential, no API call. The export you paste never leaves this page. Limits: it reasons only from the columns you paste, so it cannot see utilisation the export omits and it never deletes anything. It is not a cloud inventory: state names and types vary by provider and are matched by keyword. Deleting a resource is irreversible; every row is a candidate to confirm with its owner, not an instruction. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '12-cloud-zombie-estimator', title: 'Cloud Zombie Resource Estimator', version: '1.0.0',
+    summary: 'Finds stopped, idle, unattached and stale cloud resources in an export, prices the monthly waste and orders the shutdown.' };
+
+  const COLUMNS = ['resource_id', 'type', 'state', 'age_days', 'cpu_avg_pct', 'monthly_cost', 'attached', 'last_used_days', 'owner'];
+  const REQUIRED = ['resource_id', 'type', 'state', 'monthly_cost'];
+  const DEFAULTS = { cpuIdlePct: 5, staleDays: 90, snapshotDays: 180 };
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+
+  const num = (v) => {
+    if (v === undefined || v === null) return NaN;
+    const s = String(v).replace(/[$€£,\s]/g, '');
+    if (s === '') return NaN;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  };
+  const yes = (v) => /^(y|yes|true|1|attached|in-use|in use)$/i.test(String(v || '').trim());
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const STOPPED = /stop|terminat|halt|shut|suspend|deallocat/;
+  const RUNNING = /run|active|available|start/;
+  const STORAGE = /volume|disk|ebs|pvc|block|ssd|hdd/;
+  const SNAP = /snapshot|image|ami|backup/;
+
+  function estimate(text, opts = {}) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) throw new Error('The export needs a header row and at least one resource row.');
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = {};
+    for (const c of COLUMNS) idx[c] = header.indexOf(c);
+    for (const c of REQUIRED) if (idx[c] < 0) throw new Error('Missing column "' + c + '". Expected: ' + COLUMNS.join(', ') + '.');
+
+    const t = { ...DEFAULTS };
+    for (const k of Object.keys(DEFAULTS)) if (opts[k] !== undefined && Number.isFinite(num(opts[k]))) t[k] = num(opts[k]);
+    if (t.cpuIdlePct < 0 || t.cpuIdlePct > 100) throw new Error('The idle CPU line must be between 0 and 100.');
+
+    const candidates = [], kept = [], warnings = [];
+    rows.slice(1).forEach((r, i) => {
+      const lineNo = i + 2;
+      const get = (c) => (idx[c] >= 0 ? r[idx[c]] : undefined);
+      const id = String(get('resource_id') || '').trim() || 'row ' + lineNo;
+      const cost = num(get('monthly_cost'));
+      if (!Number.isFinite(cost)) {
+        warnings.push({ row: lineNo, resource: id, kind: 'unreadable_cost', message: 'monthly_cost "' + String(get('monthly_cost') ?? '') + '" is not a number, so the row is out of every total.' });
+        return;
+      }
+      const type = String(get('type') || '').trim().toLowerCase();
+      const state = String(get('state') || '').trim().toLowerCase();
+      const owner = String(get('owner') || '').trim() || 'unassigned';
+      const cpu = num(get('cpu_avg_pct'));
+      const age = num(get('age_days'));
+      const lastUsed = num(get('last_used_days'));
+      const attached = yes(get('attached'));
+
+      const reasons = [];
+      if (STOPPED.test(state) && cost > 0) reasons.push({ code: 'stopped_billing', weight: 3, text: 'State is "' + state + '" yet it still bills ' + cost.toFixed(2) + ' a month' });
+      if (RUNNING.test(state) && Number.isFinite(cpu) && cpu < t.cpuIdlePct) reasons.push({ code: 'idle_running', weight: 2, text: 'Running at ' + cpu + '% average CPU, under the ' + t.cpuIdlePct + '% idle line' });
+      if (STORAGE.test(type) && !attached) reasons.push({ code: 'unattached', weight: 3, text: 'Storage with nothing attached to it' });
+      if (Number.isFinite(lastUsed) && lastUsed >= t.staleDays) reasons.push({ code: 'stale', weight: 2, text: 'No recorded use in ' + lastUsed + ' days' });
+      if (SNAP.test(type) && Number.isFinite(age) && age >= t.snapshotDays) reasons.push({ code: 'old_snapshot', weight: 2, text: 'Snapshot or backup ' + age + ' days old' });
+      if (RUNNING.test(state) && !Number.isFinite(cpu) && !STORAGE.test(type) && !SNAP.test(type)) {
+        warnings.push({ row: lineNo, resource: id, kind: 'no_utilisation', message: 'Running but the export has no utilisation figure, so idle-ness cannot be judged. Get CPU or request data before deciding.' });
+      }
+
+      const weight = reasons.reduce((s, x) => s + x.weight, 0);
+      const row = {
+        id, type: type || 'unknown', state: state || 'unknown', owner, cost: round2(cost),
+        cpu: Number.isFinite(cpu) ? cpu : null, age: Number.isFinite(age) ? age : null,
+        lastUsed: Number.isFinite(lastUsed) ? lastUsed : null, attached,
+        reasons, weight,
+        // Stopped-and-billing and unattached storage are decisive on their own; idle CPU alone is a hint.
+        confidence: weight >= 5 || reasons.some((x) => x.code === 'stopped_billing' || x.code === 'unattached')
+          ? 'high' : weight >= 3 ? 'medium' : weight > 0 ? 'low' : 'none',
+        candidate: reasons.length > 0,
+      };
+      if (row.candidate) candidates.push(row); else kept.push(row);
+    });
+
+    candidates.sort((a, b) => b.cost - a.cost || a.id.localeCompare(b.id));
+    candidates.forEach((c, i) => {
+      c.step = i + 1;
+      c.action = c.confidence === 'high' ? 'Confirm with the owner, snapshot if required, then delete' : 'Confirm the owner still needs it, then stop or downsize';
+    });
+
+    const monthly = round2(candidates.reduce((s, c) => s + c.cost, 0));
+    const byType = {};
+    const byOwner = {};
+    for (const c of candidates) {
+      byType[c.type] = byType[c.type] || { type: c.type, count: 0, monthly: 0 };
+      byType[c.type].count++;
+      byType[c.type].monthly = round2(byType[c.type].monthly + c.cost);
+      byOwner[c.owner] = byOwner[c.owner] || { owner: c.owner, count: 0, monthly: 0, worst: null };
+      byOwner[c.owner].count++;
+      byOwner[c.owner].monthly = round2(byOwner[c.owner].monthly + c.cost);
+      if (!byOwner[c.owner].worst || c.cost > byOwner[c.owner].worst.cost) byOwner[c.owner].worst = c;
+    }
+    const owners = Object.values(byOwner).sort((a, b) => b.monthly - a.monthly);
+
+    const money = (n) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const verdict = candidates.length === 0
+      ? 'No zombie found against these thresholds. ' + kept.length + ' resource(s) look in use.'
+      : candidates.length + ' candidate(s) costing ' + money(monthly) + ' a month, ' + money(round2(monthly * 12)) + ' a year. '
+        + candidates.filter((c) => c.confidence === 'high').length + ' are high confidence: stopped or unattached and still billed.';
+
+    return {
+      candidates, keptCount: kept.length, warnings, owners,
+      byType: Object.values(byType).sort((a, b) => b.monthly - a.monthly),
+      thresholds: t, monthly, annual: round2(monthly * 12), verdict,
+      resourcesRead: rows.length - 1,
+      topSaving: candidates[0] || null,
+    };
+  }
+
+  const SAMPLE = [
+    'resource_id,type,state,age_days,cpu_avg_pct,monthly_cost,attached,last_used_days,owner',
+    'i-0a1b2c3d,instance,running,412,1.8,180.00,,3,platform@acme.test',
+    'i-0e4f5a6b,instance,running,88,42.5,240.00,,0,platform@acme.test',
+    'i-0c7d8e9f,instance,stopped,301,,95.00,,120,data@acme.test',
+    'vol-11aa22bb,volume,available,540,,40.00,no,240,data@acme.test',
+    'vol-33cc44dd,volume,in-use,540,,55.00,yes,2,data@acme.test',
+    'gpu-77ee88ff,instance,stopped,60,,1420.00,,45,ml@acme.test',
+    'snap-99ff00aa,snapshot,completed,610,,22.50,,610,ml@acme.test',
+    'i-1a2b3c4d,instance,running,30,,310.00,,1,web@acme.test',
+    'i-5e6f7a8b,instance,running,200,,120.00,,400,web@acme.test',
+  ].join('\n');
+
+  return { meta, COLUMNS, DEFAULTS, parseCsv, estimate, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.estimate($('csv').value, { cpuIdlePct: $('cpu').value, staleDays: $('stale').value, snapshotDays: $('snap').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the export: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.resourcesRead + ' resource(s) read';
+    const cls = res.candidates.length === 0 ? 'ok' : res.monthly > 500 ? 'bad' : 'warn';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + (res.candidates.length === 0 ? 'NO ZOMBIES' : 'WASTE ' + money(res.monthly) + '/MO') + '</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Candidates</th><th>Monthly waste</th><th>Annualised</th><th>High confidence</th><th>In use</th><th>Data gaps</th></tr>'
+      + '<tr><td>' + res.candidates.length + '</td><td>' + money(res.monthly) + '</td><td>' + money(res.annual) + '</td><td>'
+      + res.candidates.filter((c) => c.confidence === 'high').length + '</td><td>' + res.keptCount + '</td><td>' + res.warnings.length + '</td></tr></table>';
+    $('candidates').innerHTML = res.candidates.length === 0
+      ? '<h2>Shutdown order</h2><p>Nothing to shut down at these thresholds.</p>'
+      : '<h2>Shutdown order</h2><table><tr><th>#</th><th>Resource</th><th>Type</th><th>State</th><th>$/mo</th><th>Why</th><th>Confidence</th><th>Action</th></tr>'
+        + res.candidates.map((c) => '<tr><td>' + c.step + '</td><td>' + esc(c.id) + '</td><td>' + esc(c.type) + '</td><td>' + esc(c.state) + '</td><td>' + money(c.cost)
+          + '</td><td>' + esc(c.reasons.map((x) => x.text).join('; ')) + '</td><td><span class="pill ' + (c.confidence === 'high' ? 'bad' : c.confidence === 'medium' ? 'warn' : 'ok') + '">'
+          + c.confidence.toUpperCase() + '</span></td><td>' + esc(c.action) + '</td></tr>').join('') + '</table>';
+    $('owners').innerHTML = res.owners.length === 0 ? ''
+      : '<h2>Who to chase</h2><table><tr><th>Owner</th><th>Candidates</th><th>$/mo</th><th>Worst item</th></tr>'
+        + res.owners.map((o) => '<tr><td>' + esc(o.owner) + '</td><td>' + o.count + '</td><td>' + money(o.monthly) + '</td><td>' + esc(o.worst.id + ' — ' + money(o.worst.cost)) + '</td></tr>').join('') + '</table>';
+    $('warnings').innerHTML = res.warnings.length === 0 ? ''
+      : '<h2>Data gaps</h2><table><tr><th>Row</th><th>Resource</th><th>What is missing</th></tr>'
+        + res.warnings.map((w) => '<tr><td>' + w.row + '</td><td>' + esc(w.resource) + '</td><td>' + esc(w.message) + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.candidates.length ? 'waste' : 'clean', summary: res.candidates.length + ' candidate(s), ' + money(res.monthly) + '/mo, ' + money(res.annual) + '/yr' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('csv').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('cloud-zombies.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['step', 'resource_id', 'type', 'state', 'monthly_cost', 'confidence', 'reasons', 'owner', 'action']]
+      .concat(last.candidates.map((c) => [c.step, c.id, c.type, c.state, c.cost, c.confidence, c.reasons.map((r) => r.code).join(' '), c.owner, c.action]));
+    download('shutdown-order.csv', rows.map((r) => r.map((x) => '"' + String(x).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  $('csv').value = CORE.SAMPLE;
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>
