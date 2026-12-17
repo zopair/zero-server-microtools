@@ -169,7 +169,11 @@ const CORE = (() => {
     if (!answers || typeof answers !== 'object') throw new Error('The input must be a JSON object.');
     const a = answers;
     const asOf = (opts && opts.asOf) || today();
-    const prohibited = Array.isArray(a.prohibited_practices) ? a.prohibited_practices.filter((p) => PROHIBITED[p]) : [];
+    const declared = Array.isArray(a.prohibited_practices) ? a.prohibited_practices.filter((p) => PROHIBITED[p]) : [];
+    // A practice is only prohibited from its own application date, so a historical
+    // assessment must not see a prohibition that had not started yet.
+    const prohibited = declared.filter((p) => PROHIBITED[p].from <= asOf);
+    const pendingProhibited = declared.filter((p) => PROHIBITED[p].from > asOf);
     const domain = a.high_risk_domain && a.high_risk_domain !== 'none' ? a.high_risk_domain : null;
     const highRisk = prohibited.length === 0 && (!!a.safety_component || !!domain);
     const limited = !!(a.interacts_with_people || a.generates_synthetic_content);
@@ -184,13 +188,22 @@ const CORE = (() => {
 
     // A practice declared under Article 5(1)(ba) or (bb) only bites from 2 December 2026,
     // so the Article 5 row carries the latest date among the practices actually declared.
-    const prohibitedFrom = prohibited.length ? prohibited.map((p) => PROHIBITED[p].from).sort().slice(-1)[0] : DATES.chapter1and2;
+    const prohibitedFrom = prohibited.length ? prohibited.map((p) => PROHIBITED[p].from).sort().slice(-1)[0]
+      : declared.length ? declared.map((p) => PROHIBITED[p].from).sort()[0] : DATES.chapter1and2;
     const prohibitedBasis = prohibitedFrom > DATES.chapter1and2 ? BASIS.newProhibitions : BASIS.chapter1and2;
 
     const tier = prohibited.length ? 'prohibited' : highRisk ? 'high-risk' : limited ? 'limited-risk' : 'minimal-risk';
     const obligations = OBLIGATIONS.map((o) => {
       let applies = false, why = '';
-      if (o.tier === 'prohibited') { applies = prohibited.length > 0; why = applies ? 'The declared practices are prohibited: ' + prohibited.map((p) => PROHIBITED[p].text).join('; ') + '.' : 'No prohibited practice declared.'; }
+      if (o.tier === 'prohibited') {
+        applies = prohibited.length > 0;
+        why = applies
+          ? 'The declared practices are prohibited: ' + prohibited.map((p) => PROHIBITED[p].text).join('; ') + '.'
+            + (pendingProhibited.length ? ' Not yet prohibited at this date: ' + pendingProhibited.map((p) => PROHIBITED[p].text + ', from ' + PROHIBITED[p].from).join('; ') + '.' : '')
+          : pendingProhibited.length
+            ? 'Declared, but not prohibited at this date: ' + pendingProhibited.map((p) => PROHIBITED[p].text + ', from ' + PROHIBITED[p].from).join('; ') + '.'
+            : 'No prohibited practice declared.';
+      }
       else if (o.tier === 'high') { applies = highRisk; why = highRisk ? (a.safety_component ? 'The system is a safety component of a product covered by Annex I.' : 'The system is used in a high-risk area: ' + (HIGH_RISK_DOMAINS[domain] || domain) + '.') : 'Not a high-risk system on these answers.'; }
       else if (o.tier === 'deployer_high') { applies = highRisk && role === 'deployer' && !!a.public_body; why = applies ? 'A public body deploying a high-risk system must run a fundamental rights impact assessment.' : 'Applies only to public-body deployers of high-risk systems.'; }
       else if (o.tier === 'limited') { applies = limited; why = limited ? (o.field === 'transparency_disclosure' ? 'The system interacts with people, who must be told.' : 'The system generates synthetic content, which must be marked.') : 'No transparency trigger declared.'; }
@@ -215,15 +228,16 @@ const CORE = (() => {
     const readiness = applicable.length ? Math.round((met.length / applicable.length) * 100) : 100;
     const nextActions = gaps.map((g) => ({ ref: g.ref, title: g.title, appliesFrom: g.appliesFrom, dateStatus: g.dateStatus, action: 'Produce or link: ' + g.evidence }));
 
-    const datesClause = 'As at ' + asOf + ', ' + inForce.length + ' of the ' + applicable.length + ' applicable obligation(s) are in force and ' + later.length + ' apply later.';
+    const datesClause = 'As at ' + asOf + ', ' + inForce.length + ' of the ' + applicable.length + ' applicable obligation(s) are in force and ' + later.length + ' apply later.'
+      + (pendingProhibited.length ? ' ' + pendingProhibited.length + ' declared practice(s) are not prohibited before ' + pendingProhibited.map((p) => PROHIBITED[p].from).sort()[0] + '.' : '');
     const headline = (tier === 'prohibited'
       ? 'Prohibited: this system cannot be placed on the EU market as described. ' + prohibited.length + ' prohibited practice(s) declared.'
       : tier + ': ' + applicable.length + ' obligation(s) apply, ' + met.length + ' with evidence in place, ' + gaps.length + ' open. Readiness ' + readiness + '%.')
       + ' ' + datesClause;
 
-    return { tier, role, highRisk, limited, gpai, prohibited, domain, annex, asOf, obligations, applicable: applicable.length, met: met.length, gaps, inForce, later, notApplicable, readiness, nextActions, headline,
+    return { tier, role, highRisk, limited, gpai, prohibited, pendingProhibited, domain, annex, asOf, obligations, applicable: applicable.length, met: met.length, gaps, inForce, later, notApplicable, readiness, nextActions, headline,
       dates: DATES, dateSource: DATE_SOURCE,
-      disclaimer: 'Readiness aid only, not legal advice. Application dates follow Article 113 of the consolidated text as at 27 July 2026 and must be re-checked against the current text; take qualified advice before relying on this.' };
+      disclaimer: 'Readiness aid only, not legal advice. An article\'s application date does not mean every organisation has an independent immediate duty to perform every action in it, regardless of the system\'s scope and the conditions of applicability. The deferral concerns the high-risk requirements specified in Article 113 and is not a blanket deferral of the whole AI Act. Dates follow the consolidated text as at 27 July 2026 and must be re-checked against the current text; take qualified advice before relying on this.' };
   }
 
   const SAMPLE = JSON.stringify({
@@ -279,6 +293,8 @@ const CORE = (() => {
       (res.notApplicable.length ? '<h2>Obligations that do not apply on these answers</h2><table><tr><th>Reference</th><th>Obligation</th><th>Why not</th></tr>' +
         res.notApplicable.map((o) => '<tr><td>' + esc(o.ref) + '</td><td>' + esc(o.title) + '</td><td>' + esc(o.why) + '</td></tr>').join('') + '</table>' : '') +
       (res.nextActions.length ? '<h2>Next actions, in order</h2><ol>' + res.nextActions.map((n) => '<li><strong>' + esc(n.ref) + '</strong> ' + esc(n.title) + ' — ' + esc(n.action) + ' <span class="status">(from ' + esc(n.appliesFrom) + ')</span></li>').join('') + '</ol>' : '') +
+      (res.pendingProhibited.length ? '<h2>Declared practices not yet prohibited at this date</h2><table><tr><th>Practice</th><th>Prohibited from</th></tr>' +
+        res.pendingProhibited.map((k) => '<tr><td>' + esc(CORE.PROHIBITED[k].text) + '</td><td class="nw">' + esc(CORE.PROHIBITED[k].from) + '</td></tr>').join('') + '</table>' : '') +
       '<p class="status" style="margin-top:12px">' + esc(res.dateSource) + ' ' + esc(res.disclaimer) + '</p>';
     publish({ ok: true, verdict: res.tier, summary: res.headline });
   }

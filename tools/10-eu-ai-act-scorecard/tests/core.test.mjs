@@ -148,8 +148,9 @@ test('the December 2026 prohibitions are dated later than the rest of Article 5'
   // Before that date the same declaration is not yet a live prohibition.
   const before = CORE.score({ role: 'provider', high_risk_domain: 'none', prohibited_practices: ['csam'] }, { asOf: '2026-11-01' });
   assert.equal(before.obligations.find((o) => o.ref === 'Article 5').dateStatus, 'applies later');
-  assert.deepEqual(before.later.map((o) => o.ref), ['Article 5']);
+  assert.deepEqual(before.later.map((o) => o.ref), []); // not prohibited yet, so it does not apply at all on that date
   assert.deepEqual(before.inForce.map((o) => o.ref), ['Article 4']); // Article 4 has applied since 2 February 2025
+  assert.deepEqual(before.pendingProhibited, ['csam']);
 });
 
 test('the classification itself is unchanged by the dates', () => {
@@ -161,4 +162,38 @@ test('the classification itself is unchanged by the dates', () => {
   assert.equal(early.tier, 'high-risk');
   assert.equal(early.applicable, 13);
   assert.equal(early.inForce.length, 0); // nothing applies yet on 1 January 2025
+});
+
+// A prohibition verdict must never appear before the declared practice's own
+// application date. 2 December 2026 is when Article 5(1)(ba) and (bb) apply.
+const PRE_NEW_PROHIBITIONS = '2026-11-01';
+const NEW_PROHIBITIONS_DATE = '2026-12-02';
+const plain = { role: 'provider', high_risk_domain: 'none' };
+const tierOf = (practices, asOf) => CORE.score({ ...plain, prohibited_practices: practices }, { asOf }).tier;
+
+test('a practice prohibited since February 2025 is prohibited before December 2026', () => {
+  assert.equal(tierOf(['social_scoring'], PRE_NEW_PROHIBITIONS), 'prohibited');
+});
+
+test('the December 2026 prohibition alone does not prohibit before its own date', () => {
+  const r = CORE.score({ ...plain, prohibited_practices: ['csam'] }, { asOf: PRE_NEW_PROHIBITIONS });
+  assert.notEqual(r.tier, 'prohibited');
+  assert.deepEqual(r.prohibited, []);
+  assert.deepEqual(r.pendingProhibited, ['csam']);
+  assert.equal(r.obligations.find((o) => o.ref === 'Article 5').applies, false);
+});
+
+test('with both present before December 2026 the verdict rests on the older practice', () => {
+  const r = CORE.score({ ...plain, prohibited_practices: ['social_scoring', 'csam'] }, { asOf: PRE_NEW_PROHIBITIONS });
+  assert.equal(r.tier, 'prohibited');
+  assert.deepEqual(r.prohibited, ['social_scoring']); // only the older practice is live on that date
+  assert.deepEqual(r.pendingProhibited, ['csam']);
+  assert.equal(r.obligations.find((o) => o.ref === 'Article 5').appliesFrom, '2025-02-02');
+});
+
+test('on and after 2 December 2026 all three cases are prohibited', () => {
+  for (const practices of [['social_scoring'], ['csam'], ['social_scoring', 'csam']]) {
+    assert.equal(tierOf(practices, NEW_PROHIBITIONS_DATE), 'prohibited', practices.join('+') + ' on ' + NEW_PROHIBITIONS_DATE);
+    assert.equal(tierOf(practices, '2026-12-17'), 'prohibited', practices.join('+') + ' on 2026-12-17');
+  }
 });

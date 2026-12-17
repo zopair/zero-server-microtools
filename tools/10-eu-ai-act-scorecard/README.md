@@ -58,6 +58,8 @@ Article 113 dates the regulation by chapter and section, so each obligation is d
 | 2 December 2027 | Chapter III Sections 1-3 for high-risk systems under Article 6(2) and Annex III: Articles 9-15, 26, 27 | (c)(i) |
 | 2 August 2028 | Chapter III Sections 1-3 for high-risk systems under Article 6(1) and Annex I | (c)(ii) |
 
+Two things this table is not. An article's application date does not mean every organisation has an independent immediate duty to perform every action in it, regardless of the system's scope and the conditions of applicability: an article applies from a date, but whether it obliges a given organisation to do a given thing still depends on whether the system is in scope, what role the organisation has and whether the conditions in the article are met. And the deferral concerns the high-risk requirements specified in Article 113; it is not a blanket deferral of the whole AI Act. The prohibitions, the AI-literacy duty, the general-purpose model rules and the transparency rules keep the dates Article 113 gives them.
+
 Two consequences the tool shows rather than hides. First, the high-risk core (Articles 9-15, 26, 27) is **not** in force on the original timetable: the Digital Omnibus moved it to 2 December 2027 for Annex III systems and 2 August 2028 for Annex I products. Second, Articles 43, 48, 49, 72 and 73 sit in chapters that Article 113 does not defer, so their own application date is 2 August 2026 even though the high-risk requirements they assess or monitor are deferred; each of those rows says so in its "why that date" note.
 
 This table is a reading of one article on one date. It is not maintained by anyone, and it goes stale the moment the regulation is amended again.
@@ -66,7 +68,8 @@ This table is a reading of one article on one date. It is not maintained by anyo
 
 - This is a readiness aid, not legal advice. It cannot tell you whether your system is in scope, whether an exception applies, or how a supervisory authority will read it.
 - Article references and application dates are read off the consolidated text as at 27 July 2026 and must be checked against the current text, including any later amendment or implementing act. The tool cannot tell you that a date has changed; the page footer and this README carry the date of the text used.
-- The date shown for an obligation is the article's own application date under Article 113, not a statement that the duty is being enforced against you on that day.
+- The date shown for an obligation is the article's own application date under Article 113. It is not a statement that the duty is being enforced against you on that day, and it does not mean every organisation has an independent immediate duty to perform every action in the article regardless of the system's scope and the conditions of applicability.
+- The deferral shown here concerns the high-risk requirements specified in Article 113. It is not a blanket deferral of the whole AI Act.
 - The questionnaire is deliberately short. It does not cover every Annex III sub-point, the product-safety route through Annex I in detail, or the specific rules for law enforcement and migration systems.
 - "Evidence in place" is your own claim. The tool records it; it does not verify it.
 - Readiness is a ratio of checkboxes, not a compliance opinion. A 100% score means every listed artefact is claimed, nothing more.
@@ -79,7 +82,9 @@ node --test tools/10-eu-ai-act-scorecard/tests/core.test.mjs
 
 Covers the prohibited tier, high-risk classification from a domain and from a safety component, the limited-risk transparency duties, general-purpose model obligations, deployer duties, readiness arithmetic, the gap and next-action lists, and the error on a non-object input.
 
-It also covers the dates: that the date table is the one Article 113 gives, that every obligation carries an application date and the Article 113 limb it comes from, that Annex III high-risk obligations are dated 2 December 2027 and Annex I ones 2 August 2028, that the in-force and later groups together are exactly the applicable obligations, that the transparency, GPAI and AI-literacy articles carry their own dates, that the December 2026 prohibitions are dated later than the rest of Article 5 and are not yet live before that date, and that the risk classification and readiness score do not change with the assessment date.
+It also covers the prohibited classification against the clock: that a practice prohibited since February 2025 is still prohibited before December 2026; that the December 2026 prohibition alone does not prohibit before its own date and is reported as pending instead; that with both present before December 2026 the verdict rests on the older practice; and that all three cases are prohibited on and after 2 December 2026.
+
+And the dates: that the date table is the one Article 113 gives, that every obligation carries an application date and the Article 113 limb it comes from, that Annex III high-risk obligations are dated 2 December 2027 and Annex I ones 2 August 2028, that the in-force and later groups together are exactly the applicable obligations, that the transparency, GPAI and AI-literacy articles carry their own dates, that the December 2026 prohibitions are dated later than the rest of Article 5 and are not yet live before that date, and that the risk classification and readiness score do not change with the assessment date.
 
 ## Licence
 
