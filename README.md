@@ -172,10 +172,12 @@ Most of the 100 fit the zero-server shape exactly. Seven depend on a live data f
 
 ## Licence
 
-Proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved. No use, copying, modification, sublicensing or distribution without a written licence.
+Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved. `LICENSE` is the operative text.
 
-- **Individual use** — buy the standalone download for a tool and use that one file yourself, for your own evaluation and internal work, with the copyright notice kept in place. No agreement needed.
-- **Commercial use** — an organisation using a tool in its operations or inside something it delivers needs a written commercial licence.
-- **Redistribution** — reselling, republishing, bundling or hosting the file for others needs a written licence that grants it. Buying a download does not.
+- **Individual use — what a purchase grants.** Buying a tool licenses **you personally**, one named individual, to use one copy on one device you own or control, in your own personal and professional work, including work you do for an employer or a client. Your employer or client is not licensed by your purchase and may not be given the file. This is Part 1 of `LICENSE`.
+- **The bundle.** The same personal licence covers each tool in the bundle: one copy of each, one device, one person. A bundle is not a redistribution right and licenses no organisation.
+- **Team, institutional, multi-device and commercial use** — several people using a tool, a shared device or drive, an organisation adopting it, or embedding it in something delivered to others needs a written agreement.
+- **Redistribution and resale** — reselling, republishing, bundling or hosting the file for others needs a written licence that grants it. Buying a download does not grant it.
+- **Modification** — no modification or derivative product without written consent from the copyright holder.
 
-The one published price is **$100 per tool** for the standalone download, with no discount codes; `PLAN.md` section 6 and `LICENSING.md` state the same price. Fees for commercial and evaluation licences are not published and are set only in a signed agreement. Third-party components keep their own terms; see `NOTICE`.
+The one published price is **$100 per tool** for the standalone download, with no discount codes; `PLAN.md` section 6 and `LICENSING.md` state the same price. Fees for team, institutional, multi-device and commercial licences are not published and are set only in a signed agreement. Third-party components keep their own terms; see `NOTICE`.

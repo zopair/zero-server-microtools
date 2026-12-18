@@ -60,4 +60,10 @@ Twelve tests: the shipped example's rows and its set-aside row, an unowned ident
 
 ## Licence
 
-Proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved. No use, copying, modification or distribution without a written licence; commercial and evaluation licences by written agreement only. See the repository `LICENSE`, `LICENSING.md` and `NOTICE`.
+Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير. All rights reserved.
+
+Buying this tool licenses **you personally** to use one copy on one device you own or control, in your own personal and professional work — including work you do for an employer or a client. Your employer or client is not licensed by your purchase and may not be given the file.
+
+You may not resell it, share it, sublicense it, install it for a team, put it on a shared device or a company network, let an organisation adopt it, provide it as a service, embed it in something you sell, or modify it. Team, institutional, multi-device, commercial-embedding and redistribution use need a written agreement.
+
+The full terms are in `LICENSE.txt` next to this file, and that file is the operative text. This summary is not legal advice.

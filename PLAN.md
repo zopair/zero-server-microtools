@@ -5,7 +5,7 @@ This is the operating plan for the programme announced on LinkedIn: 100 small to
 - Owner: Aly Hussein Zopair (GitHub `zopair`, Gumroad `zopair.gumroad.com`)
 - Repository: one monorepo, `zopair/zero-server-microtools`
 - Status today: phase 1, batch 1 (tools 01-10) built, tested and documented; 90 tools planned
-- Licence: proprietary, all rights reserved. Standalone downloads are $100 per tool; commercial and evaluation licences are by written agreement only (see `LICENSE`, `LICENSING.md`, `NOTICE`)
+- Licence: proprietary, all rights reserved. A $100 standalone download licenses one named individual to use one copy on one device he owns or controls, for personal and professional work; team, institutional, multi-device and commercial licences are by written agreement only (see `LICENSE`, `LICENSING.md`, `NOTICE`)
 
 ---
 
@@ -92,7 +92,7 @@ A tool is done only when all nine checks pass. `scripts/verify.mjs` and `scripts
 
 - Each tool is packaged as one standalone download: `dist/NN-slug.zip` containing `index.html` and `README.md`. The HTML file alone is also shipped as `dist/NN-slug.html` for buyers who want the single file.
 - **One Gumroad product per tool, one price: $100.** This follows the standing pricing rule for all Zopair products: $100, no discount codes, no launch pricing, no "regular $X" text. This is the price of the standalone download only; it is not a licence fee. `README.md` (Licence) and `LICENSING.md` (Price) state the same $100, and licence fees for commercial or evaluation use are not published anywhere: they are set in a signed agreement.
-- Listing contents, the same shape every time: the problem in one paragraph, what the tool does, a screenshot of it working, what the buyer receives (the zip), the licence summary (proprietary; commercial use by written agreement; no resale), the limits, and a statement that it runs offline with no account and no server.
+- Listing contents, the same shape every time: the problem in one paragraph, what the tool does, a screenshot of it working, what the buyer receives (the zip), the licence summary (one named individual, one copy, one device, personal and professional work; team and institutional use by written agreement; no resale), the limits, and a statement that it runs offline with no account and no server.
 - No product is listed before its tool passes the batch gate. No claims about a tool that has not been tested are allowed in a listing.
 - Bundles, if they happen, are a separate product decision for the owner. This plan does not create one.
 

@@ -1,45 +1,57 @@
 # Licensing
 
-ZOPAIR Zero-Server Micro-Tools is proprietary software. Copyright (c) 2026 ALY HUSSEIN ZOPAIR - علي حسين زبير. All rights reserved. `LICENSE` is the operative notice; this page describes the licensing routes at a high level.
+ZOPAIR Zero-Server Micro-Tools is proprietary software. Copyright (c) 2026 ALY HUSSEIN ZOPAIR - علي حسين زبير. All rights reserved.
 
-**A signed written agreement governs every license. This page is a description, not an offer, a contract, or a set of terms.**
+**`LICENSE` is the operative text and the only operative text.** This page explains it. Where this page and `LICENSE` ever differ, `LICENSE` governs.
+
+Nothing on this page is legal advice, and this licence has not been reviewed, approved or certified by a lawyer.
+
+## If you bought a tool
+
+Your purchase is the grant. You do not sign anything, register anywhere or ask for permission.
+
+The licence is granted to **you personally, as one individual** - not to your employer, not to your company, not to a client, even if one of them paid for it or reimbursed you.
+
+You get a personal, non-exclusive, non-transferable licence to use **one copy of the tool you bought, on one device you own or control**. You may run it there as often as you like, and use it and its output in your personal and professional work, including work you do for an employer or a client. If you replace the device, you may move the file across and delete it from the old one.
+
+Your employer or client gets nothing from this licence: no right to own the file, no right to install or run a copy, and no right to be given it.
+
+Ownership, authorship and all intellectual property stay with Aly Hussein Zopair and do not transfer to you.
+
+## If you bought the bundle
+
+The same licence covers each tool in the bundle, one copy of each, on the same one device, for you alone. A bundle is a cheaper way to buy the same individual licences; it is not a redistribution right and it licenses nobody but the buyer.
+
+## What the licence allows, and what it does not
+
+**Allowed:** a developer buys the tool in his own name, installs it on his own laptop, and uses it to check a document for a project he is doing for a company. He is the buyer, it is his device, he is the only user.
+
+**Not allowed:** a company buys a copy and puts it on a shared drive, installs it for several staff, makes it reachable over its network, or adopts it as a tool for its team. That is institutional use and needs a written agreement, whoever paid.
 
 ## What each kind of use requires
 
 | Use | What it requires |
 |---|---|
-| **Individual use** | Buy the standalone download for that tool (one price, see below) and use that one file yourself, for your own evaluation and internal work. Keep the copyright notice in place. No agreement, account or registration is needed. This does not cover use by an organisation, use inside something you deliver to someone else, or passing the file to another person. |
-| **Commercial use** | A written commercial licence, agreed with the copyright holder. This covers an organisation using a tool in its own operations, in pre-production, or inside a product, platform or service it runs or delivers. The licensed entity, the tools, the seats or environments and the term are whatever the agreement says. |
-| **Redistribution** | A written licence that explicitly grants it. Reselling, republishing, bundling with another product, shipping the file inside something you sell, or hosting it for others is not granted by buying a download and is not granted by a commercial licence unless that agreement says so in terms. |
-
-Anything not in the table needs a written licence: modification, sublicensing, creating derivative works, removing or altering the copyright notice, or using the material to train or evaluate a model.
+| **One individual, one copy, one device he owns or controls** | Buy the tool. No agreement, no registration. This is Part 1 of `LICENSE`. |
+| **Personal and professional work, including tasks for an employer or a client** | Included in the purchase - for the buyer only. The employer or client is not licensed. |
+| **Team, institutional or multi-user** | A written agreement: several people using it, a shared or team device, or an organisation adopting it for its staff. |
+| **Multi-device** | A written agreement: the licence covers one device. |
+| **Commercial embedding** | A written agreement: putting a tool inside a product, platform or service that is sold, delivered or distributed to others, or into an organisation's systems. |
+| **Providing it as a service** | A written agreement: running a tool, or something built on it, for other people, paid or free. |
+| **Redistribution or resale** | A written agreement that says so in terms. Not granted by a purchase. |
+| **Modification or derivative work** | Written consent from the copyright holder. |
+| **Evaluation by an organisation** | A written evaluation permission: a stated purpose, environment and period, agreed in advance. |
 
 ## Price
 
-- **The one published price is $100 per tool, for the standalone download.** One Gumroad product per tool, no discount codes, no launch pricing, no "regular $X" text. `README.md` and `PLAN.md` state the same price; if they ever disagree with this page, this page and `LICENSE` are the ones to correct first.
-- **Licence fees for commercial and evaluation use are not published.** There is no list price for a commercial licence, an evaluation permission, a site licence or an enterprise agreement. The fee, the term, the service level, any trial period and any discount are set only in a signed agreement.
-- Nothing else in this repository is priced, and no other price is implied.
+- **One published price: $100 per tool, for the standalone download.** One product per tool, no discount codes, no launch pricing, no "regular $X" text. `README.md`, `PLAN.md` and the store pages state the same price; if they ever disagree with this page, this page and `LICENSE` are the ones to correct first.
+- **Bundle prices are set per bundle on the store page** and are not listed here.
+- **Licence fees for team, institutional, multi-device, commercial and redistribution use are not published.** The fee, term, scope and any service level are set only in a signed written agreement.
 
-## Commercial license
+## What a licence does not include
 
-A commercial license is intended for an organisation that wants to use a tool, or a set of tools, in its own operations or inside something it delivers to others. In scope, subject to what the agreement actually says:
-
-- internal production or pre-production use by the licensed legal entity;
-- integration of a tool into a product, an internal platform or a service;
-- redistribution as part of a product, where the agreement says so;
-- the named entity, affiliates and seat or environment counts set out in the agreement;
-- updates and support only if the agreement includes them.
-
-Out of scope unless the agreement says otherwise: ownership of the source, trademark rights, exclusivity, sublicensing, and any warranty, service level or indemnity.
-
-## Evaluation license
-
-An organisation that wants to assess a tool before buying can ask for a written evaluation permission. It covers a stated purpose, a stated environment and a stated period, agreed in writing in advance. It is not a purchase and it creates no production right.
-
-## Single-user download
-
-A tool sold as a one-time standalone download (for example on Gumroad) is licensed for the named buyer's own evaluation and internal use of that one file. It is not a redistribution right: the buyer may not resell, republish or bundle the file, and may not remove the copyright notice. This is the individual-use row of the table above.
+No warranty, no service level, no support obligation, no indemnity, no exclusivity, no trademark right, and no ownership of the source, unless a written agreement says otherwise. The tools are not legal, tax, audit, security or compliance advice, and their output must be reviewed by a qualified person before any decision is taken on it.
 
 ## How to ask
 
-Open a private enquiry through the repository owner's GitHub profile at https://github.com/zopair, describing the organisation, the intended use and the environment. Licensing correspondence is handled there.
+Open a private enquiry through the repository owner's GitHub profile at https://github.com/zopair, describing the organisation, the intended use, the number of people and devices, and the environment.

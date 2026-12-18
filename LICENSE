@@ -1,23 +1,146 @@
-ZOPAIR ZERO-SERVER MICRO-TOOLS - PROPRIETARY LICENSE NOTICE
+ZOPAIR ZERO-SERVER MICRO-TOOLS
+LICENCE
 
 Copyright (c) 2026 ALY HUSSEIN ZOPAIR - علي حسين زبير. All rights reserved.
 
-This repository and everything in it - source code, documentation, test
-fixtures, reports, data and presentation assets - is proprietary. Publication
-does not grant a license.
+This file governs every use of these tools: the repository, and each copy
+downloaded from a store.
 
-You may not use, copy, modify, merge, publish, distribute, sublicense or sell any
-part of this repository, in source or binary form, without a written license from
-the copyright holder. Reading the repository, and evaluating it under the terms
-in LICENSING.md, transfers no ownership and grants no other right.
+  Part 1  Buyer licence - what the person who bought a tool may do.
+  Part 2  Everything else - the repository, evaluation, and commercial,
+          institutional and redistribution use.
 
-Commercial and evaluation licenses are available by written agreement only. See
-LICENSING.md for what those licenses are intended to cover and how to ask.
+If you bought a tool, or the bundle of tools, in your own name, Part 1 is your
+licence and your purchase grants it to you. If you did not buy it, Part 2
+applies and publication grants you no licence.
+
+----------------------------------------------------------------------------
+PART 1 - BUYER LICENCE (single tool and bundle)
+----------------------------------------------------------------------------
+
+This part applies to the individual person who bought a tool, or the bundle of
+tools, from the copyright holder or from a store he authorised ("you"). It is a
+licence, not a sale of the code, and it is granted to you personally. It is not
+granted to a company, a partnership, a public body or any other organisation,
+even if that organisation paid for the purchase or reimbursed you for it.
+
+1. WHAT YOU ARE GRANTED
+
+   A personal, non-exclusive, non-transferable licence to use one copy of the
+   tool you bought, on one device that you own or control.
+
+   If you bought the bundle, this same licence covers each tool in that bundle,
+   on these same terms, and each tool counts as one copy on the same one
+   device. The bundle is not a redistribution right, it does not license anyone
+   but you, and it gives you no right over a tool beyond this individual
+   licence.
+
+2. WHAT YOU MAY DO
+
+   Download the file you bought and keep it. Install it on one device that you
+   own or control, and run it there as often as you like. Use it, and the
+   output it produces, in your personal work and in your professional work -
+   including carrying out tasks for an employer or for a client.
+
+   If you replace that device, you may move the file to the replacement and
+   delete it from the old one, so that at any time there is one copy on one
+   device.
+
+3. YOUR EMPLOYER OR CLIENT GETS NOTHING FROM THIS LICENCE
+
+   This licence is yours alone. Using the tool to do work for an employer or a
+   client does not license that employer or client, does not give them any
+   right to own, keep, install or run a copy, and does not make them a party to
+   this licence. They may not be given the file.
+
+4. WHAT YOU MAY NOT DO
+
+   a. Resell, sublicense, rent, lend, transfer or redistribute the file, in
+      whole or in part, in any form.
+   b. Share the file, or a copy of it, with anyone else - by email, chat, a
+      shared drive, a repository or a file-sharing service - or grant a licence
+      to it to anyone else.
+   c. Install or run it on a device that is not yours, on a shared or team
+      device, or anywhere it is available to other people, including over a
+      company network.
+   d. Use it as a team, team-shared, institutional or multi-user tool, or let
+      an organisation adopt it as a solution for its staff.
+   e. Provide the tool, or a service built on it, to other people, whether or
+      not you charge for it.
+   f. Embed it in a product, platform or service that you sell, deliver or
+      distribute to others, or in an organisation's systems.
+   g. Modify the code, or create derivative products from it, without written
+      consent from the copyright holder.
+   h. Remove or alter the copyright notice, this licence, or the attribution
+      inside the file.
+
+5. OWNERSHIP DOES NOT TRANSFER
+
+   Copyright, authorship and all intellectual property in the tool remain with
+   ALY HUSSEIN ZOPAIR. Buying a copy gives you the licence in this part and
+   nothing more. No ownership, no authorship, no trademark right, and no right
+   in the source beyond this licence pass to you.
+
+6. ANY WIDER USE NEEDS A WRITTEN AGREEMENT
+
+   Team, institutional, multi-device, multi-user, commercial-embedding,
+   service-to-others, redistribution and resale use, and any modification or
+   derivative work, are licensed only by a separate written agreement with the
+   copyright holder. Ask through https://github.com/zopair.
+
+7. EXAMPLE - WHAT THIS LICENCE ALLOWS AND WHAT IT DOES NOT
+
+   Allowed. A developer buys this tool in his own name and installs it on his
+   own laptop. He uses it to check a document for a project he is working on
+   for a company. He is the buyer, it is his device, and he is the only person
+   who opens the file. That is exactly what this licence covers.
+
+   Not allowed. A company buys a copy and installs it on a shared drive, or on
+   the laptops of several staff, or makes it reachable over its network, or
+   adopts it as a tool for its team. That is institutional use. It needs a
+   separate written agreement, whoever paid for the copy.
+
+8. NO WARRANTY
+
+   The tool is provided "as is", without warranty of any kind, express or
+   implied, including any warranty of fitness for a particular purpose. It is
+   not legal, tax, audit, security or compliance advice, and its output must be
+   reviewed by a qualified person before any decision is taken on it. To the
+   extent the law allows, the copyright holder is not liable for any loss
+   arising from its use.
+
+9. TERM
+
+   This licence lasts as long as you keep to it, and ends automatically if you
+   break any term in part 4. On termination you must delete every copy you
+   hold.
+
+This licence was written by the copyright holder for these products. It is not
+a legal review, it is not legal advice, and it has not been certified or
+approved by any lawyer or authority.
+
+----------------------------------------------------------------------------
+PART 2 - EVERYTHING ELSE
+----------------------------------------------------------------------------
+
+This repository - source code, documentation, test fixtures, reports, data and
+presentation assets - is proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR -
+علي حسين زبير. All rights reserved.
+
+Publication grants no licence. Unless you bought the tool under Part 1, you may
+not use, copy, modify, merge, publish, distribute, sublicense or sell any part
+of this repository, in source or binary form, without a written licence from the
+copyright holder. Reading the repository, and evaluating it under the terms in
+LICENSING.md, transfers no ownership and grants no other right.
+
+Commercial, institutional, multi-user and evaluation licences are available by
+written agreement only. LICENSING.md explains what those routes are intended to
+cover and how to ask.
 
 Third-party components keep their own terms; see NOTICE.
 
-Each tool is a feasibility demonstration provided without warranty of any kind.
-Nothing in this notice creates a warranty, a service commitment, a support
-obligation or a liability of any kind. The tools are not legal, tax, audit or
-security advice, and their outputs must be reviewed by a qualified person before
-any decision is taken on them.
+Each tool is provided without warranty of any kind. Nothing in this notice
+creates a warranty, a service commitment, a support obligation or a liability of
+any kind. The tools are not legal, tax, audit or security advice, and their
+outputs must be reviewed by a qualified person before any decision is taken on
+them.
