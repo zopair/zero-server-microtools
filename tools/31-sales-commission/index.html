@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Sales Commission &amp; Split Tier Calculator — zero-server micro-tools 31</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:170px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+th{color:var(--muted);font-weight:600}
+section>div[id]{overflow-x:auto}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+.note{color:var(--muted);font-size:12.5px;margin:6px 0 0}
+.kv{display:flex;gap:22px;flex-wrap:wrap;font:12.5px ui-monospace,monospace;color:var(--muted)}
+.kv b{color:var(--fg)}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 31</div>
+  <h1>Sales Commission &amp; Split Tier Calculator</h1>
+  <p class="lede">Paste the deal list and the plan rules. Get per-rep commission with every tier line shown, split deals credited to each rep, and a dispute list for the rows that cannot be paid without a decision.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="deals">Deal list (CSV: deal_id, rep, amount, split)</label>
+    <textarea id="deals" spellcheck="false" placeholder="deal_id,rep,amount,split"></textarea>
+    <label for="plan" style="margin-top:14px">Plan rules (quota and tiers)</label>
+    <textarea id="plan" spellcheck="false" style="min-height:110px" placeholder="quota=50000&#10;tier=0,1.0,0.05"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Calculate commission</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="note">Plan format: <code>quota=50000</code> then one <code>tier=start,end,rate</code> line per band, where start and end are multiples of quota and an empty end means open-ended. Tiers must start at 0 and leave no gap or overlap. A split cell looks like <code>Aly:60;Sara:40</code> and must total 100. Commission is marginal: each band pays its own rate on the revenue inside it, each band line is rounded half-up to the cent, and the total is the sum of the rounded lines.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="reps"></div>
+    <div id="disputes"></div>
+    <div class="row">
+      <button id="dl-json">Download result (JSON)</button>
+      <button id="dl-csv">Download per-rep summary (CSV)</button>
+    </div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no CRM or payroll connection. It calculates commission from the rules you type; it pays nothing and sends nothing. Rounding is half-up at each tier line, so a plan that rounds differently will differ by cents. Only the rules you encode are applied: plan exceptions, clawbacks, accelerators on renewal and manager overrides are not modelled unless they are written into the tiers. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: 31, slug: '31-sales-commission', title: 'Sales Commission & Split Tier Calculator', version: '1.0.0' };
+
+  const SAMPLE_CSV = `deal_id,rep,amount,split
+D-1001,Aly,12000,
+D-1002,Aly,18000,
+D-1003,Sara,25000,
+D-1004,Sara,14000,
+D-1005,Aly;Sara,9000,Aly:60;Sara:40
+D-1006,,5000,
+D-1007,Aly,-2000,
+D-1008,Sam,7000,Aly:50;Sara:40
+D-1001,Aly,1000,`;
+
+  const SAMPLE_PLAN = `quota=50000
+tier=0,1.0,0.05
+tier=1.0,1.5,0.08
+tier=1.5,,0.10`;
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], field = '', quoted = false;
+    const src = String(text == null ? '' : text);
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (quoted) {
+        if (ch === '"') {
+          if (src[i + 1] === '"') { field += '"'; i++; }
+          else quoted = false;
+        } else field += ch;
+        continue;
+      }
+      if (ch === '"') { quoted = true; continue; }
+      if (ch === ',') { row.push(field); field = ''; continue; }
+      if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && src[i + 1] === '\n') i++;
+        row.push(field); field = '';
+        if (row.some((c) => c.trim() !== '')) rows.push(row);
+        row = [];
+        continue;
+      }
+      field += ch;
+    }
+    row.push(field);
+    if (row.some((c) => c.trim() !== '')) rows.push(row);
+    return rows;
+  }
+
+  function parseMoney(value) {
+    if (value == null) return NaN;
+    const cleaned = String(value).replace(/[$,\s]/g, '').replace(/^\((.*)\)$/, '-$1');
+    if (cleaned === '') return NaN;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function round2(x) {
+    return Math.round((x + Number.EPSILON) * 100) / 100;
+  }
+
+  function parsePlan(text) {
+    const quotaLine = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let quota = NaN;
+    const tiers = [];
+    for (const line of quotaLine) {
+      const m = line.match(/^(quota|tier)\s*=\s*(.+)$/i);
+      if (!m) continue;
+      if (m[1].toLowerCase() === 'quota') { quota = parseMoney(m[2]); continue; }
+      const parts = m[2].split(',').map((p) => p.trim());
+      if (parts.length !== 3) throw new Error('tier line needs start,end,rate: ' + line);
+      const start = parseMoney(parts[0]);
+      const end = parts[1] === '' ? null : parseMoney(parts[1]);
+      const rate = parseMoney(parts[2]);
+      if (!Number.isFinite(start) || (end !== null && !Number.isFinite(end)) || !Number.isFinite(rate)) {
+        throw new Error('tier line has a non-numeric value: ' + line);
+      }
+      if (rate < 0) throw new Error('tier rate cannot be negative: ' + line);
+      if (end !== null && end <= start) throw new Error('tier end must be greater than start: ' + line);
+      tiers.push({ start, end, rate });
+    }
+    if (!Number.isFinite(quota) || quota <= 0) throw new Error('plan needs a positive quota');
+    if (tiers.length === 0) throw new Error('plan needs at least one tier');
+    tiers.sort((a, b) => a.start - b.start);
+    if (tiers[0].start !== 0) throw new Error('tiers must start at 0');
+    for (let i = 1; i < tiers.length; i++) {
+      const prev = tiers[i - 1];
+      if (prev.end === null) throw new Error('an open-ended tier must be the last one');
+      if (prev.end !== tiers[i].start) throw new Error('tier gap or overlap at ' + prev.end);
+    }
+    if (tiers[tiers.length - 1].end !== null && tiers[tiers.length - 1].end === tiers[tiers.length - 1].start) {
+      throw new Error('last tier is empty');
+    }
+    return { quota, tiers };
+  }
+
+  function parseSplit(cell) {
+    const text = String(cell == null ? '' : cell).trim();
+    if (!text) return null;
+    const parts = text.split(/[;|]/).map((p) => p.trim()).filter(Boolean);
+    const out = [];
+    for (const part of parts) {
+      const m = part.match(/^(.*):\s*([0-9.]+)$/);
+      if (!m) return { error: 'split entry is not name:percent — ' + part };
+      const name = m[1].trim();
+      const pct = Number(m[2]);
+      if (!name) return { error: 'split entry has no rep name — ' + part };
+      if (!Number.isFinite(pct) || pct <= 0 || pct > 100) return { error: 'split percent must be between 0 and 100 — ' + part };
+      out.push({ rep: name, pct });
+    }
+    if (out.length < 2) return { error: 'a split needs at least two reps' };
+    const total = round2(out.reduce((s, x) => s + x.pct, 0));
+    if (Math.abs(total - 100) > 0.001) return { error: 'split percentages total ' + total + ', not 100' };
+    return { entries: out };
+  }
+
+  function commissionFor(credited, plan) {
+    const { quota, tiers } = plan;
+    let remaining = credited;
+    const lines = [];
+    for (const tier of tiers) {
+      if (remaining <= 0) break;
+      const bandTop = tier.end === null ? Infinity : tier.end * quota;
+      const bandFloor = tier.start * quota;
+      const capacity = bandTop - bandFloor;
+      const portion = Math.min(remaining, capacity);
+      if (portion <= 0) continue;
+      const raw = portion * tier.rate;
+      const amount = round2(raw);
+      lines.push({ band: tier.start + '–' + (tier.end === null ? '∞' : tier.end), rate: tier.rate, base: round2(portion), commission: amount });
+      remaining -= portion;
+    }
+    const total = round2(lines.reduce((s, l) => s + l.commission, 0));
+    return { lines, total };
+  }
+
+  function compute(dealsCsv, planText) {
+    const plan = parsePlan(planText);
+    const rows = parseCsv(dealsCsv);
+    if (rows.length === 0) throw new Error('the deal list is empty');
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = (name) => header.indexOf(name);
+    const iId = idx('deal_id'), iRep = idx('rep'), iAmount = idx('amount'), iSplit = idx('split');
+    if (iId < 0 || iRep < 0 || iAmount < 0) throw new Error('the deal list needs deal_id, rep and amount columns');
+
+    const credits = new Map();
+    const seen = new Set();
+    const disputes = [];
+    let valid = 0;
+
+    const addCredit = (rep, amount) => {
+      credits.set(rep, round2((credits.get(rep) || 0) + amount));
+    };
+
+    rows.slice(1).forEach((cells, i) => {
+      const rowNo = i + 2;
+      const id = (cells[iId] || '').trim();
+      const rep = (cells[iRep] || '').trim();
+      const amount = parseMoney(cells[iAmount]);
+      const splitCell = iSplit >= 0 ? cells[iSplit] : '';
+      const reject = (issue) => disputes.push({ row: rowNo, deal_id: id, rep: rep, amount: Number.isFinite(amount) ? amount : null, issue });
+
+      if (!id) return reject('deal_id is blank');
+      if (seen.has(id)) return reject('deal_id appears more than once');
+      if (!Number.isFinite(amount)) return reject('amount is not a number');
+      if (amount <= 0) return reject('amount must be greater than zero');
+      seen.add(id);
+
+      if (String(splitCell || '').trim()) {
+        const split = parseSplit(splitCell);
+        if (split.error) return reject(split.error);
+        for (const entry of split.entries) addCredit(entry.rep, amount * (entry.pct / 100));
+        valid++;
+        return;
+      }
+      if (!rep) return reject('rep is blank');
+      addCredit(rep, amount);
+      valid++;
+    });
+
+    const reps = [...credits.entries()].map(([rep, credited]) => {
+      const c = commissionFor(credited, plan);
+      return {
+        rep,
+        credited: round2(credited),
+        attainment: round2((credited / plan.quota) * 100) / 100,
+        tiers: c.lines,
+        commission: c.total,
+      };
+    }).sort((a, b) => b.commission - a.commission || a.rep.localeCompare(b.rep));
+
+    const totals = {
+      credited: round2(reps.reduce((s, r) => s + r.credited, 0)),
+      commission: round2(reps.reduce((s, r) => s + r.commission, 0)),
+    };
+
+    return { quota: plan.quota, tiers: plan.tiers, reps, totals, valid, disputes, rows: rows.length - 1 };
+  }
+
+  function toCsv(result) {
+    const head = 'rep,credited,attainment,commission';
+    const lines = result.reps.map((r) => [r.rep, r.credited.toFixed(2), r.attainment.toFixed(2), r.commission.toFixed(2)].join(','));
+    return [head, ...lines].join('\n') + '\n';
+  }
+
+  return { meta, SAMPLE_CSV, SAMPLE_PLAN, parseCsv, parseMoney, parsePlan, parseSplit, round2, commissionFor, compute, toCsv };
+})();
+</script>
+<script>
+const $ = (id) => document.getElementById(id);
+let last = null;
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: type || 'application/json' }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+function run() {
+  try {
+    const r = CORE.compute($('deals').value, $('plan').value);
+    last = r;
+    $('out').hidden = false;
+    $('verdict').innerHTML = '<h2>Result</h2><p class="kv"><span>Deals: <b>' + r.rows + '</b></span><span>Paid rows: <b>' + r.valid + '</b></span><span>Disputes: <b>' + r.disputes.length + '</b></span><span>Credited: <b>$' + r.totals.credited.toFixed(2) + '</b></span><span>Commission: <b>$' + r.totals.commission.toFixed(2) + '</b></span></p>';
+    $('summary').innerHTML = '<h2>Per rep</h2><table><thead><tr><th>Rep</th><th>Credited</th><th>Attainment</th><th>Tier lines</th><th>Commission</th></tr></thead><tbody>' +
+      r.reps.map((x) => '<tr><td>' + esc(x.rep) + '</td><td>$' + x.credited.toFixed(2) + '</td><td>' + (x.attainment * 100).toFixed(1) + '%</td><td>' +
+        x.tiers.map((t) => t.band + ' @ ' + (t.rate * 100).toFixed(2) + '% on $' + t.base.toFixed(2) + ' = $' + t.commission.toFixed(2)).join('<br>') +
+        '</td><td>$' + x.commission.toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+    $('reps').innerHTML = '';
+    $('disputes').innerHTML = '<h2>Disputes</h2>' + (r.disputes.length === 0 ? '<p class="note">None.</p>' :
+      '<table><thead><tr><th>Row</th><th>Deal</th><th>Rep</th><th>Amount</th><th>Issue</th></tr></thead><tbody>' +
+      r.disputes.map((d) => '<tr><td>' + d.row + '</td><td>' + esc(d.deal_id || '—') + '</td><td>' + esc(d.rep || '—') + '</td><td>' + (d.amount === null ? '—' : '$' + d.amount.toFixed(2)) + '</td><td><span class="pill bad">' + esc(d.issue) + '</span></td></tr>').join('') +
+      '</tbody></table>');
+    $('status').textContent = 'Calculated ' + r.valid + ' of ' + r.rows + ' rows.';
+  } catch (err) {
+    $('out').hidden = false;
+    $('verdict').innerHTML = '<h2>Plan error</h2><p><span class="pill bad">' + esc(err.message) + '</span></p>';
+    $('summary').innerHTML = ''; $('reps').innerHTML = ''; $('disputes').innerHTML = '';
+    $('status').textContent = err.message;
+  }
+}
+$('run').onclick = run;
+$('sample').onclick = () => { $('deals').value = CORE.SAMPLE_CSV; $('plan').value = CORE.SAMPLE_PLAN; run(); };
+$('dl-json').onclick = () => last && download('commission-result.json', JSON.stringify(last, null, 2));
+$('dl-csv').onclick = () => last && download('commission-by-rep.csv', CORE.toCsv(last), 'text/csv');
+$('deals').value = CORE.SAMPLE_CSV;
+$('plan').value = CORE.SAMPLE_PLAN;
+</script>
+</body>
+</html>
