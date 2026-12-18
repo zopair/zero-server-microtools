@@ -20,6 +20,7 @@ const FORBIDDEN = [
   [/<iframe\b/i, 'iframe'],
   [/navigator\.sendBeacon|localStorage\.setItem\(['"]telemetry/i, 'telemetry'],
 ];
+const MERGE_MARKER = /^(?:<{7}\s.*|={7}\s*|>{7}\s.*|\|{7}\s.*)$/m;
 const REQUIRED_README = [
   ['Problem', /^##\s+Problem/m],
   ['Who it is for', /^##\s+Who it is for/m],
@@ -37,6 +38,15 @@ const fail = (slug, msg) => { console.error(`FAIL ${slug}: ${msg}`); errors++; }
 
 const dirs = toolDirs();
 if (dirs.length === 0) fail('repo', 'no tool directories found');
+
+const documentation = ['README.md', 'PLAN.md', 'LICENSE', 'LICENSING.md', 'NOTICE'];
+for (const slug of dirs) documentation.push('tools/' + slug + '/README.md', 'tools/' + slug + '/POST.md');
+for (const path of documentation) {
+  const fullPath = join(ROOT, path);
+  if (existsSync(fullPath) && MERGE_MARKER.test(readFileSync(fullPath, 'utf8'))) {
+    fail(path, 'contains an unresolved merge-conflict marker');
+  }
+}
 
 for (const slug of dirs) {
   const dir = join(TOOLS_DIR, slug);

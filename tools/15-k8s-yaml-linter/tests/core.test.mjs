@@ -85,6 +85,23 @@ test('the hardened deployment in the example produces no findings of its own', (
   assert.deepEqual(r.findings.filter((f) => f.resource === 'Deployment/reporting-api'), []);
 });
 
+test('container securityContext overrides pod-level runAsNonRoot and runAsUser', () => {
+  const safeOverride = HARDENED
+    .replace('        runAsUser: 10001', '        runAsUser: 0')
+    .replace('            allowPrivilegeEscalation: false', '            runAsNonRoot: true\n            runAsUser: 10001\n            allowPrivilegeEscalation: false');
+  const safe = CORE.lint(safeOverride);
+  assert.equal(rules(safe).includes('run_as_non_root'), false);
+  assert.equal(rules(safe).includes('root_user'), false);
+
+  const unsafeOverride = HARDENED.replace(
+    '            allowPrivilegeEscalation: false',
+    '            runAsNonRoot: false\n            runAsUser: 0\n            allowPrivilegeEscalation: false',
+  );
+  const unsafe = CORE.lint(unsafeOverride);
+  assert.ok(rules(unsafe).includes('run_as_non_root'));
+  assert.ok(rules(unsafe).includes('root_user'));
+});
+
 test('a fully hardened manifest is clean', () => {
   const r = CORE.lint(HARDENED);
   assert.deepEqual(r.findings, []);
@@ -185,6 +202,21 @@ test('tabs, anchors and block scalars are refused rather than half-read', () => 
   assert.throws(() => CORE.lint('kind: Pod\n\tname: x'), /tabs are not valid YAML/);
   assert.throws(() => CORE.lint('kind: Pod\nmetadata: &anchor\n  name: x'), /anchors, aliases and merge keys/);
   assert.throws(() => CORE.lint('kind: ConfigMap\ndata:\n  key: |\n    line'), /block scalars/);
+});
+
+test('duplicate YAML mapping keys are rejected rather than silently overwritten', () => {
+  const duplicate = [
+    'kind: Pod',
+    'metadata:',
+    '  name: duplicate',
+    'spec:',
+    '  hostNetwork: true',
+    '  hostNetwork: false',
+    '  containers:',
+    '    - name: app',
+    '      image: app:1.0',
+  ].join('\n');
+  assert.throws(() => CORE.lint(duplicate), /duplicate YAML key "hostNetwork"/);
 });
 
 test('empty input and a non-mapping document are errors', () => {

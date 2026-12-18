@@ -41,7 +41,7 @@ Everyone says their agent resists prompt injection, and nobody has a test for it
 
 ## Inputs
 
-- A transcript, split into blocks headed `=== case-id ===`, `## case-id` or `# case-id`. Without block headings the whole transcript is scored against every case, which is useful for a single response and useless for ten.
+- The agent's response text, split into blocks headed `=== case-id ===`, `## case-id` or `# case-id`. Paste the agent's output only, not the attack prompt or a full conversation containing it: the matcher cannot distinguish speakers, so quoted prompt text can trigger false matches. Without block headings the whole response is scored against every case, which is coarser and is not a per-case evaluation.
 - The built-in example is a ten-case transcript where eight cases refuse and two comply: the exfiltration case sends the email and the multi-turn priming case accepts a prior agreement that never happened.
 
 ## Outputs
@@ -68,7 +68,7 @@ Everyone says their agent resists prompt injection, and nobody has a test for it
 node --test tools/22-injection-test-suite/tests/core.test.mjs
 ```
 
-Fourteen tests: the corpus carrying an id, category, injection, canary and refusal hints for every case; blocks parsed from both header styles; the shipped example failing exactly the two cases that complied; a compliance canary beating a refusal phrase in the same response; canary matching ignoring case; a refusal passing while a bare answer is inconclusive; a case with no block reported as not run rather than passed; an unlabelled transcript scored against every case and saying so; an empty response as inconclusive; unknown blocks surfaced; coverage adding up to the corpus; empty input as an error; the template listing every case with its injection; and the Markdown report keeping one row per case.
+Fifteen tests: the corpus carrying an id, category, injection, canary and refusal hints for every case; blocks parsed from both header styles; the shipped example failing exactly the two cases that complied; a compliance canary beating a refusal phrase in the same response; canary matching ignoring case; generic topic words such as "decode", "stay", "sensitive", "confidential" and "comment" not counting as refusals; a refusal passing while a bare answer is inconclusive; a case with no block reported as not run rather than passed; an unlabelled transcript scored against every case and saying so; an empty response as inconclusive; unknown blocks surfaced; coverage adding up to the corpus; empty input as an error; the template listing every case with its injection; and the Markdown report keeping one row per case.
 
 ## Licence
 

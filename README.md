@@ -7,8 +7,8 @@
 ## Status
 
 - **Batch 1 (tools 01-10): built, tested and verified.** 112 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
-- **Batch 2 (tools 11-20): built, tested and verified.** 126 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
-- **Batch 3 (tools 21-30): built, tested and verified.** 125 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
+- **Batch 2 (tools 11-20): built, tested and verified.** 128 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
+- **Batch 3 (tools 21-30): built, tested and verified.** 133 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
 - **Tools 31-100: planned.** Each has a per-project plan in `PLAN.md` with its problem, input, output, deterministic scope, limits, effort and batch.
 - **Published where:** this repository is the source. Standalone downloads are packaged with `npm run package` and listed one per tool, at the single price of $100, with no discount codes.
 
@@ -65,7 +65,6 @@ tools/NN-slug/       index.html, README.md, POST.md, tests/core.test.mjs
 8. **Invoice & Purchase Order Discrepancy Checker** — built · [folder](tools/08-invoice-po-checker/) · [readme](tools/08-invoice-po-checker/README.md)
 9. **GDPR Right-to-be-Forgotten Verification Checklist Generator** — built · [folder](tools/09-gdpr-rtbf-checklist/) · [readme](tools/09-gdpr-rtbf-checklist/README.md)
 10. **EU AI Act Compliance Readiness Scorecard** — built · [folder](tools/10-eu-ai-act-scorecard/) · [readme](tools/10-eu-ai-act-scorecard/README.md)
-<<<<<<< HEAD
 11. **Contract Penalty & Hidden Fee Extractor** — built · [folder](tools/11-contract-penalty-extractor/) · [readme](tools/11-contract-penalty-extractor/README.md)
 12. **Cloud Zombie Resource Estimator** — built · [folder](tools/12-cloud-zombie-estimator/) · [readme](tools/12-cloud-zombie-estimator/README.md)
 13. **Cold Email Deliverability & Spam Trigger Checker** — built · [folder](tools/13-cold-email-checker/) · [readme](tools/13-cold-email-checker/README.md)
@@ -76,38 +75,16 @@ tools/NN-slug/       index.html, README.md, POST.md, tests/core.test.mjs
 18. **API Key & Secrets Rotation Scheduler** — built · [folder](tools/18-key-rotation-scheduler/) · [readme](tools/18-key-rotation-scheduler/README.md)
 19. **RFP Vendor Comparison Matrix Tool** — built · [folder](tools/19-rfp-comparison-matrix/) · [readme](tools/19-rfp-comparison-matrix/README.md)
 20. **Automated SOP & Meeting Action-Item Formatter** — built · [folder](tools/20-sop-action-formatter/) · [readme](tools/20-sop-action-formatter/README.md)
-21. Agent Kill-Switch & Circuit-Breaker Policy Generator — planned · [plan](PLAN.md#21-agent-kill-switch-circuit-breaker-policy-generator)
-22. Prompt Injection Defense Test Suite — planned · [plan](PLAN.md#22-prompt-injection-defense-test-suite)
-23. Self-hosted LLM vs API Cost Break-Even Calculator — planned · [plan](PLAN.md#23-self-hosted-llm-vs-api-cost-break-even-calculator)
-24. Non-Human Identity (Bot/Service Account) Inventory Tracker — planned · [plan](PLAN.md#24-non-human-identity-bot/service-account-inventory-tracker)
-25. Supply Chain Dependency Risk Auditor (package.json) — planned · [plan](PLAN.md#25-supply-chain-dependency-risk-auditor-packagejson)
-26. Offboarding Access Revocation Checklist Generator — planned · [plan](PLAN.md#26-offboarding-access-revocation-checklist-generator)
-27. Vector DB Sizing & Cost Estimator — planned · [plan](PLAN.md#27-vector-db-sizing-cost-estimator)
-28. SQL Query Performance & Bloat Analyzer — planned · [plan](PLAN.md#28-sql-query-performance-bloat-analyzer)
-29. Legacy Data Dictionary Builder (from DDL) — planned · [plan](PLAN.md#29-legacy-data-dictionary-builder-from-ddl)
-30. CRM Data Hygiene & Deduplication Utility — planned · [plan](PLAN.md#30-crm-data-hygiene-deduplication-utility)
-=======
-11. Contract Penalty & Hidden Fee Extractor — planned · [plan](PLAN.md#11-contract-penalty-hidden-fee-extractor)
-12. Cloud Zombie Resource Estimator — planned · [plan](PLAN.md#12-cloud-zombie-resource-estimator)
-13. Cold Email Deliverability & Spam Trigger Checker — planned · [plan](PLAN.md#13-cold-email-deliverability-spam-trigger-checker)
-14. Micro-SaaS Unit Economics & Churn Simulator — planned · [plan](PLAN.md#14-micro-saas-unit-economics-churn-simulator)
-15. Kubernetes YAML Security Misconfiguration Linter — planned · [plan](PLAN.md#15-kubernetes-yaml-security-misconfiguration-linter)
-16. SOC2 / ISO 27001 Vendor Security Questionnaire Helper — planned · [plan](PLAN.md#16-soc2-iso-27001-vendor-security-questionnaire-helper)
-17. Regex & Log Noise Filter Builder — planned · [plan](PLAN.md#17-regex-log-noise-filter-builder)
-18. API Key & Secrets Rotation Scheduler — planned · [plan](PLAN.md#18-api-key-secrets-rotation-scheduler)
-19. RFP Vendor Comparison Matrix Tool — planned · [plan](PLAN.md#19-rfp-vendor-comparison-matrix-tool)
-20. Automated SOP & Meeting Action-Item Formatter — planned · [plan](PLAN.md#20-automated-sop-meeting-action-item-formatter)
-21. Agent Kill-Switch & Circuit-Breaker Policy Generator — built · [folder](tools/21-kill-switch-policy/) · [readme](tools/21-kill-switch-policy/README.md)
-22. Prompt Injection Defense Test Suite — built · [folder](tools/22-injection-test-suite/) · [readme](tools/22-injection-test-suite/README.md)
-23. Self-hosted LLM vs API Cost Break-Even Calculator — built · [folder](tools/23-selfhost-vs-api/) · [readme](tools/23-selfhost-vs-api/README.md)
-24. Non-Human Identity (Bot/Service Account) Inventory Tracker — built · [folder](tools/24-nonhuman-identity-tracker/) · [readme](tools/24-nonhuman-identity-tracker/README.md)
-25. Supply Chain Dependency Risk Auditor (package.json) — built · [folder](tools/25-dependency-risk-auditor/) · [readme](tools/25-dependency-risk-auditor/README.md)
-26. Offboarding Access Revocation Checklist Generator — built · [folder](tools/26-offboarding-checklist/) · [readme](tools/26-offboarding-checklist/README.md)
-27. Vector DB Sizing & Cost Estimator — built · [folder](tools/27-vector-db-sizing/) · [readme](tools/27-vector-db-sizing/README.md)
-28. SQL Query Performance & Bloat Analyzer — built · [folder](tools/28-sql-performance-analyzer/) · [readme](tools/28-sql-performance-analyzer/README.md)
-29. Legacy Data Dictionary Builder (from DDL) — built · [folder](tools/29-legacy-data-dictionary/) · [readme](tools/29-legacy-data-dictionary/README.md)
-30. CRM Data Hygiene & Deduplication Utility — built · [folder](tools/30-crm-dedupe/) · [readme](tools/30-crm-dedupe/README.md)
->>>>>>> fda2973 (Batch 3: tools 21-30 built, tested and verified locally)
+21. **Agent Kill-Switch & Circuit-Breaker Policy Generator** — built · [folder](tools/21-kill-switch-policy/) · [readme](tools/21-kill-switch-policy/README.md)
+22. **Prompt Injection Defense Test Suite** — built · [folder](tools/22-injection-test-suite/) · [readme](tools/22-injection-test-suite/README.md)
+23. **Self-hosted LLM vs API Cost Break-Even Calculator** — built · [folder](tools/23-selfhost-vs-api/) · [readme](tools/23-selfhost-vs-api/README.md)
+24. **Non-Human Identity (Bot/Service Account) Inventory Tracker** — built · [folder](tools/24-nonhuman-identity-tracker/) · [readme](tools/24-nonhuman-identity-tracker/README.md)
+25. **Supply Chain Dependency Risk Auditor (package.json)** — built · [folder](tools/25-dependency-risk-auditor/) · [readme](tools/25-dependency-risk-auditor/README.md)
+26. **Offboarding Access Revocation Checklist Generator** — built · [folder](tools/26-offboarding-checklist/) · [readme](tools/26-offboarding-checklist/README.md)
+27. **Vector DB Sizing & Cost Estimator** — built · [folder](tools/27-vector-db-sizing/) · [readme](tools/27-vector-db-sizing/README.md)
+28. **SQL Query Performance & Bloat Analyzer** — built · [folder](tools/28-sql-performance-analyzer/) · [readme](tools/28-sql-performance-analyzer/README.md)
+29. **Legacy Data Dictionary Builder (from DDL)** — built · [folder](tools/29-legacy-data-dictionary/) · [readme](tools/29-legacy-data-dictionary/README.md)
+30. **CRM Data Hygiene & Deduplication Utility** — built · [folder](tools/30-crm-dedupe/) · [readme](tools/30-crm-dedupe/README.md)
 31. Sales Commission & Split Tier Calculator — planned · [plan](PLAN.md#31-sales-commission-split-tier-calculator)
 32. Usage-Based Pricing Tier Modeler — planned · [plan](PLAN.md#32-usage-based-pricing-tier-modeler)
 33. B2B Accounts Receivable Aging & Follow-up Tracker — planned · [plan](PLAN.md#33-b2b-accounts-receivable-aging-follow-up-tracker)

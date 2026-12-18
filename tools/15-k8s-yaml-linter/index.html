@@ -118,6 +118,9 @@ const CORE = (() => {
       const m = lines[i].text.match(/^([^:]+):(.*)$/);
       if (!m) throw new Error('Cannot read line ' + lines[i].no + ': "' + lines[i].text.trim() + '" is not a key or a list item.');
       const key = m[1].trim();
+      if (Object.prototype.hasOwnProperty.call(map, key)) {
+        throw new Error('Line ' + lines[i].no + ': duplicate YAML key "' + key + '" is not supported.');
+      }
       const rest = m[2].trim();
       if (rest === '') {
         const next = lines[i + 1];
@@ -198,9 +201,6 @@ const CORE = (() => {
       for (const vol of asArray(spec.volumes)) {
         if (vol && vol.hostPath) add('high', 'host_path', id, where + '.volumes[' + (vol.name || '?') + ']', 'hostPath: ' + String(vol.hostPath.path || ''), 'A hostPath mount writes to the node filesystem and survives the pod.', 'Use a PersistentVolumeClaim, or mount a read-only path with a narrow subPath.');
       }
-      if (podSc.runAsNonRoot !== true && !asArray(spec.containers).some((c) => get(c, 'securityContext.runAsNonRoot') === true)) {
-        add('medium', 'run_as_non_root', id, where + '.securityContext', 'runAsNonRoot is not true', 'Without runAsNonRoot a container image that defaults to root runs as root.', 'Set securityContext.runAsNonRoot: true and a numeric runAsUser.');
-      }
       if (spec.automountServiceAccountToken !== false && spec.serviceAccountName) {
         add('low', 'sa_token', id, where + '.automountServiceAccountToken', 'not set with serviceAccountName: ' + spec.serviceAccountName, 'The service account token is mounted into the pod whether the app needs the API or not.', 'Set automountServiceAccountToken: false unless the workload calls the API server.');
       }
@@ -212,9 +212,14 @@ const CORE = (() => {
         if (!image) add('high', 'no_image', id, field + '.image', 'image missing', 'A container without an image cannot be pinned or verified.', 'Set an image with an explicit tag.');
         else if (/:latest$/.test(image) || !/:[^/]+$/.test(image)) add('medium', 'image_tag', id, field + '.image', image, 'An unpinned image tag means the code that runs can change without a manifest change.', 'Pin a version or a digest.');
         const sc = (c && c.securityContext) || {};
+        const effectiveRunAsNonRoot = sc.runAsNonRoot === undefined ? podSc.runAsNonRoot : sc.runAsNonRoot;
+        if (effectiveRunAsNonRoot !== true) {
+          add('medium', 'run_as_non_root', id, field + '.securityContext.runAsNonRoot', 'effective runAsNonRoot is not true', 'Without runAsNonRoot a container image that defaults to root runs as root.', 'Set securityContext.runAsNonRoot: true and a numeric runAsUser.');
+        }
         if (sc.privileged === true) add('critical', 'privileged', id, field + '.securityContext.privileged', 'privileged: true', 'A privileged container has the capabilities of the node and can break out of the pod.', 'Remove privileged; add only the capabilities the workload needs.');
         if (sc.allowPrivilegeEscalation !== false) add('medium', 'privilege_escalation', id, field + '.securityContext.allowPrivilegeEscalation', 'not set to false', 'Without allowPrivilegeEscalation: false a process can gain more privileges than its parent.', 'Set allowPrivilegeEscalation: false.');
-        if (sc.runAsUser === 0 || podSc.runAsUser === 0) add('high', 'root_user', id, field + '.securityContext.runAsUser', 'runAsUser: 0', 'Running as UID 0 inside the container is the usual first step of a container escape.', 'Run as a non-zero UID.');
+        const effectiveRunAsUser = sc.runAsUser === undefined ? podSc.runAsUser : sc.runAsUser;
+        if (effectiveRunAsUser === 0) add('high', 'root_user', id, field + '.securityContext.runAsUser', 'effective runAsUser: 0', 'Running as UID 0 inside the container is the usual first step of a container escape.', 'Run as a non-zero UID.');
         const added = asArray(get(sc, 'capabilities.add')).map((x) => String(x).toUpperCase());
         const risky = added.filter((x) => ['SYS_ADMIN', 'NET_ADMIN', 'SYS_PTRACE', 'ALL', 'SYS_MODULE'].includes(x));
         if (risky.length) add('high', 'capabilities', id, field + '.securityContext.capabilities.add', risky.join(', '), 'These capabilities grant node-level powers inside the container.', 'Drop ALL and add back only what the app needs.');
