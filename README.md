@@ -37,7 +37,7 @@ node scripts/render-check.mjs   # opens every tool in headless Chrome at #selfte
 npm run package             # dist/NN-slug.html and dist/NN-slug.zip
 ```
 
-Node 20 or newer, and a locally installed Chrome or Chromium for the rendered check. Nothing is installed from a registry: the test runner is the built-in `node:test`.
+Node 20 or newer, and a locally installed Chrome or Chromium for the rendered check. The packaging command also requires the system `zip` utility. Nothing is installed from a registry: the test runner is the built-in `node:test`.
 
 ## Repository layout
 
