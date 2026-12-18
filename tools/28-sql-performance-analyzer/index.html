@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>SQL Query Performance &amp; Bloat Analyzer — zero-server micro-tools 28</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:150px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.5 ui-monospace,monospace;margin:0 0 10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 28</div>
+  <h1>SQL Query Performance &amp; Bloat Analyzer</h1>
+  <p class="lede">Paste a query, and optionally its EXPLAIN output. Get the smells that make it slow, the ones that make it dangerous, and the index or rewrite that would change it — each with the line that triggered it.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="sql">SQL</label>
+    <textarea id="sql" spellcheck="false" style="min-height:130px"></textarea>
+    <label for="plan" style="margin-top:14px">EXPLAIN output (optional)</label>
+    <textarea id="plan" spellcheck="false" style="min-height:110px" placeholder="Paste EXPLAIN or EXPLAIN ANALYZE text here"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Analyse</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Sequential scan matters above rows<input id="rows" type="number" min="1" step="1000" value="10000" style="width:100px"></label>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">Pattern rules over the SQL text and the plan text. This is not a cost-based optimiser and it does not know your schema, so every suggestion is a hypothesis to test with EXPLAIN.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="findings"></div>
+    <div id="indexes"></div>
+    <div class="row"><button id="dl">Download analysis (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no database connection, no schema. Limits: it reads text. It does not parse SQL into a tree, does not know your indexes, your row counts or your data distribution, and cannot tell a slow query from a fast one without the plan. Suggestions are starting points to test, not optimisations to apply: a wrong index costs write throughput on every insert. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '28-sql-performance-analyzer', title: 'SQL Query Performance & Bloat Analyzer', version: '1.0.0',
+    summary: 'Pattern analysis of SQL and EXPLAIN text: dangerous statements, non-sargable predicates, plan smells and index suggestions.' };
+
+  const WEIGHT = { critical: 25, high: 15, medium: 8, low: 3 };
+  const RULES = [
+    { id: 'delete_without_where', severity: 'critical', test: (s) => /^\s*delete\s+from\b/i.test(s) && !/\bwhere\b/i.test(s),
+      why: 'A DELETE with no WHERE removes every row in the table.', fix: 'Add a WHERE clause, or run it inside a transaction you can roll back after checking the row count.' },
+    { id: 'update_without_where', severity: 'critical', test: (s) => /^\s*update\b/i.test(s) && !/\bwhere\b/i.test(s),
+      why: 'An UPDATE with no WHERE rewrites every row, and the transaction log with it.', fix: 'Add a WHERE clause and check the affected-row count before committing.' },
+    { id: 'select_star', severity: 'medium', test: (s) => /\bselect\s+(?:distinct\s+)?\*/i.test(s),
+      why: 'SELECT * pulls columns you do not use, defeats covering indexes and breaks when the schema changes.', fix: 'List the columns the query actually returns.' },
+    { id: 'leading_wildcard', severity: 'high', test: (s) => /\blike\s+'%/i.test(s),
+      why: 'A LIKE with a leading wildcard cannot use a B-tree index, so it scans.', fix: 'Use a trigram or full-text index, or restructure the predicate.' },
+    { id: 'function_on_column', severity: 'medium', test: (s) => /\b(?:lower|upper|date|to_char|substring|cast|coalesce|abs)\s*\(\s*[a-z_][\w.]*\s*\)\s*(?:=|>|<|like|in\b)/i.test(s),
+      why: 'Wrapping the indexed column in a function makes the predicate non-sargable: the index cannot be used.', fix: 'Compare the column directly, or index the expression.' },
+    { id: 'not_in_subquery', severity: 'medium', test: (s) => /\bnot\s+in\s*\(\s*select\b/i.test(s),
+      why: 'NOT IN with a subquery is slow and returns nothing at all if the subquery yields a NULL.', fix: 'Use NOT EXISTS, or a LEFT JOIN with a NULL check.' },
+    { id: 'comma_join', severity: 'high', test: (s) => /\bfrom\s+[a-z_][\w.]*\s*,\s*[a-z_][\w.]*/i.test(s) && !/\bwhere\b[\s\S]*\b[a-z_][\w.]*\.[a-z_]\w*\s*=\s*[a-z_][\w.]*\.[a-z_]\w*/i.test(s),
+      why: 'An old-style comma join with no join predicate is a cross product.', fix: 'Use an explicit JOIN with an ON clause.' },
+    { id: 'distinct_with_join', severity: 'medium', test: (s) => /\bselect\s+distinct\b/i.test(s) && /\bjoin\b/i.test(s),
+      why: 'DISTINCT over a join usually hides duplicate rows created by the join itself.', fix: 'Fix the join grain, or use EXISTS, instead of deduplicating after the fact.' },
+    { id: 'union_not_all', severity: 'low', test: (s) => /\bunion\b(?!\s+all)/i.test(s),
+      why: 'UNION deduplicates, which costs a sort; UNION ALL does not.', fix: 'Use UNION ALL unless you actually need the deduplication.' },
+    { id: 'order_by_no_limit', severity: 'low', test: (s) => /\border\s+by\b/i.test(s) && !/\blimit\b/i.test(s) && !/\bover\s*\(/i.test(s),
+      why: 'An ORDER BY with no LIMIT sorts the whole result to return it in an order nobody asked to be truncated.', fix: 'Add a LIMIT, or drop the ORDER BY if the caller does not need it.' },
+    { id: 'large_offset', severity: 'medium', test: (s) => /\boffset\s+(\d{3,})/i.test(s),
+      why: 'A large OFFSET reads and discards every skipped row.', fix: 'Paginate on a key (WHERE id > last_seen) instead of OFFSET.' },
+    { id: 'or_predicate', severity: 'low', test: (s) => /\bwhere\b[\s\S]*\bor\b/i.test(s),
+      why: 'An OR across different columns often forces a scan or a bitmap combine.', fix: 'Split into a UNION ALL of two indexed queries, or add a composite index.' },
+  ];
+
+  function analyse(sqlText, planText, opts = {}) {
+    const sql = String(sqlText == null ? '' : sqlText);
+    if (sql.trim() === '') throw new Error('Paste the SQL first.');
+    const plan = String(planText == null ? '' : planText);
+    const rowThreshold = Number.isFinite(Number(opts.seqScanRows)) ? Math.max(1, Number(opts.seqScanRows)) : 10000;
+    const findings = [];
+    const add = (severity, rule, evidence, why, fix) => findings.push({ severity, rule, evidence, why, fix });
+
+    for (const rule of RULES) {
+      if (rule.test(sql)) add(rule.severity, rule.id, (sql.match(rule.test) || [''])[0].trim().slice(0, 90) || rule.id, rule.why, rule.fix);
+    }
+
+    if (plan.trim() !== '') {
+      const seq = [...plan.matchAll(/Seq Scan on ([\w."]+)[^\n]*?rows=(\d+)/gi)];
+      for (const m of seq) {
+        if (Number(m[2]) >= rowThreshold) add('high', 'seq_scan', m[0].trim().slice(0, 90), 'A sequential scan over ' + m[2] + ' rows reads the whole table: ' + (Number(m[2]) >= rowThreshold ? 'that is where the time goes' : 'small enough to ignore') + '.', 'Check the predicate is sargable and that an index exists on the filtered column.');
+      }
+      if (/Sort Method:\s*external/i.test(plan)) add('high', 'external_sort', (plan.match(/Sort Method:[^\n]*/i) || [''])[0], 'The sort spilled to disk because work_mem was too small for the row count.', 'Raise work_mem for the session, or reduce the rows before sorting.');
+      if (/Nested Loop/i.test(plan) && /rows=(\d{4,})/i.test(plan)) add('medium', 'nested_loop', (plan.match(/Nested Loop[^\n]*/i) || [''])[0].slice(0, 90), 'A nested loop over thousands of rows multiplies the inner scan by the outer row count.', 'Check the join columns are indexed on both sides, or force a hash join to compare.');
+      const cost = plan.match(/cost=\d+\.\d+\.\.(\d+(?:\.\d+)?)/);
+      if (cost && Number(cost[1]) >= 10000) add('medium', 'high_cost', 'estimated cost ' + cost[1], 'The planner expects a five-figure cost for this plan.', 'Read the most expensive node, not the total: fix the node that dominates.');
+      if (/Rows Removed by Filter:\s*\d+/i.test(plan)) add('low', 'filter_after_scan', (plan.match(/Rows Removed by Filter:[^\n]*/i) || [''])[0].trim().slice(0, 90), 'Rows are being read and then thrown away by a filter, which means the index does not cover the predicate.', 'Index the filtered column, or move the predicate into the index condition.');
+    }
+
+    // Index suggestions from equality predicates, join keys and ORDER BY.
+    const suggestions = [];
+    const seen = new Set();
+    const KEYWORDS = new Set(['where', 'join', 'left', 'right', 'inner', 'outer', 'on', 'group', 'order', 'limit', 'offset', 'union', 'having', 'using', 'cross', 'full', 'natural', 'select']);
+    const aliases = {};
+    for (const m of sql.matchAll(/\b(?:from|join)\s+([a-z_][\w.]*)\s+(?:as\s+)?([a-z_]\w*)/gi)) {
+      if (!KEYWORDS.has(m[2].toLowerCase())) aliases[m[2].toLowerCase()] = m[1];
+    }
+    const resolve = (t) => aliases[String(t).toLowerCase()] || t;
+    const push = (table, column, reason) => {
+      const key = table + '.' + column;
+      if (seen.has(key)) return;
+      seen.add(key);
+      suggestions.push({ table, column, suggestion: 'Consider an index on ' + table + '(' + column + ')', reason });
+    };
+    for (const m of sql.matchAll(/\b([a-z_]\w*)\.([a-z_]\w*)\s*=\s*(?:'[^']*'|\$\d+|\d+)/gi)) push(resolve(m[1]), m[2], 'equality predicate');
+    for (const m of sql.matchAll(/\bon\s+([a-z_]\w*)\.([a-z_]\w*)\s*=\s*([a-z_]\w*)\.([a-z_]\w*)/gi)) {
+      push(resolve(m[1]), m[2], 'join key');
+      push(resolve(m[3]), m[4], 'join key');
+    }
+    const order = sql.match(/\border\s+by\s+([a-z_]\w*)\.([a-z_]\w*)/i);
+    if (order) push(resolve(order[1]), order[2], 'sort key');
+
+    const order2 = { critical: 0, high: 1, medium: 2, low: 3 };
+    findings.sort((a, b) => order2[a.severity] - order2[b.severity] || a.rule.localeCompare(b.rule));
+    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const f of findings) counts[f.severity]++;
+    const score = Math.min(100, findings.reduce((s, f) => s + WEIGHT[f.severity], 0));
+    const band = counts.critical ? 'critical' : score >= 40 ? 'high' : score >= 15 ? 'medium' : score > 0 ? 'low' : 'clean';
+    const verdict = findings.length === 0
+      ? 'No pattern fired. That is not a performance guarantee: without a plan, this says only that the text looks ordinary.'
+      : findings.length + ' finding(s): ' + counts.critical + ' critical, ' + counts.high + ' high, ' + counts.medium + ' medium, ' + counts.low + ' low. '
+        + (counts.critical ? 'The critical ones change data, not just speed: fix them first.' : 'None of these change data; they change how much work the database does.')
+        + (suggestions.length ? ' ' + suggestions.length + ' index candidate(s) below, to test, not to apply blind.' : '');
+
+    return { findings, counts, score, band, verdict, suggestions, hasPlan: plan.trim() !== '', seqScanRows: rowThreshold };
+  }
+
+  const SAMPLE_SQL = [
+    'SELECT * FROM orders o, customers c',
+    "WHERE lower(c.email) = 'ada@example.test'",
+    "  AND o.customer_id = c.id",
+    "  AND o.notes LIKE '%refund%'",
+    '  AND o.status NOT IN (SELECT status FROM blocked_statuses)',
+    'ORDER BY o.created_at',
+    'OFFSET 5000;',
+  ].join('\n');
+
+  const SAMPLE_PLAN = [
+    'Limit  (cost=18234.55..18234.80 rows=100 width=812)',
+    '  ->  Sort  (cost=18234.55..18359.55 rows=50000 width=812)',
+    '        Sort Method: external merge  Disk: 41008kB',
+    '        ->  Nested Loop  (cost=0.00..9841.20 rows=50000 width=812)',
+    '              ->  Seq Scan on orders o  (cost=0.00..7200.00 rows=50000 width=512)',
+    '                    Filter: ((notes ~~ \'%refund%\'::text) AND (status <> ALL (...)))',
+    '                    Rows Removed by Filter: 240000',
+    '              ->  Index Scan on customers c  (cost=0.00..0.05 rows=1 width=300)',
+  ].join('\n');
+
+  return { meta, RULES, analyse, SAMPLE_SQL, SAMPLE_PLAN };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.analyse($('sql').value, $('plan').value, { seqScanRows: $('rows').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the input: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.findings.length + ' finding(s)' + (res.hasPlan ? ', plan read' : ', no plan');
+    const cls = res.band === 'critical' || res.band === 'high' ? 'bad' : res.band === 'medium' || res.band === 'low' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.band.toUpperCase() + ' · ' + res.score + '/100</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Plan read</th><th>Index candidates</th><th>Seq scan threshold</th></tr>'
+      + '<tr><td>' + res.counts.critical + '</td><td>' + res.counts.high + '</td><td>' + res.counts.medium + '</td><td>' + res.counts.low + '</td><td>'
+      + (res.hasPlan ? 'yes' : 'no') + '</td><td>' + res.suggestions.length + '</td><td>' + res.seqScanRows + ' rows</td></tr></table>';
+    $('findings').innerHTML = res.findings.length === 0
+      ? '<h2>Findings</h2><p>No pattern fired.</p>'
+      : '<h2>Findings</h2><table><tr><th>Severity</th><th>Rule</th><th>Evidence</th><th>Why it matters</th><th>What to do</th></tr>'
+        + res.findings.map((f) => '<tr><td><span class="pill ' + (f.severity === 'critical' || f.severity === 'high' ? 'bad' : f.severity === 'medium' ? 'warn' : 'ok') + '">'
+          + f.severity.toUpperCase() + '</span></td><td>' + esc(f.rule) + '</td><td>' + esc(f.evidence) + '</td><td>' + esc(f.why) + '</td><td>' + esc(f.fix) + '</td></tr>').join('') + '</table>';
+    $('indexes').innerHTML = res.suggestions.length === 0 ? ''
+      : '<h2>Index candidates</h2><table><tr><th>Table</th><th>Column</th><th>Suggestion</th><th>Because</th></tr>'
+        + res.suggestions.map((s) => '<tr><td>' + esc(s.table) + '</td><td>' + esc(s.column) + '</td><td>' + esc(s.suggestion) + '</td><td>' + esc(s.reason) + '</td></tr>').join('') + '</table>'
+        + '<p class="status">Test each one with EXPLAIN before creating it: an index that does not help still costs write throughput.</p>';
+    publish({ ok: true, verdict: res.band, summary: res.findings.length + ' findings, ' + res.counts.critical + ' critical' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('sql').value = CORE.SAMPLE_SQL; $('plan').value = CORE.SAMPLE_PLAN; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('sql-analysis.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

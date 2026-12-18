@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Legacy Data Dictionary Builder — zero-server micro-tools 29</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:260px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+h3{font-size:14px;margin:18px 0 6px}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+.note{color:var(--muted);font-size:12.5px;margin:6px 0 0}
+#verdict{margin-bottom:10px}
+.kv{display:flex;gap:22px;flex-wrap:wrap;font:12.5px ui-monospace,monospace;color:var(--muted)}
+.kv b{color:var(--fg)}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 29</div>
+  <h1>Legacy Data Dictionary Builder</h1>
+  <p class="lede">Paste the DDL of a database nobody documented. Get a field dictionary per table — type, nullability, keys, defaults, references — with a purpose note for each column marked as inferred, and a list of the structural problems worth fixing before anyone trusts the schema.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="ddl">DDL</label>
+    <textarea id="ddl" spellcheck="false" placeholder="CREATE TABLE ..."></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Build dictionary</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="note">Structure is parsed from the text. Purpose notes are inferred from column names and types, and are labelled as inferred: a person has to confirm them.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="tables"></div>
+    <div id="flags"></div>
+    <div class="row">
+      <button id="dl-json">Download dictionary (JSON)</button>
+      <button id="dl-md">Download dictionary (Markdown)</button>
+    </div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no database connection. Limits: it parses the DDL text, so a dialect it has not seen (procedural blocks, vendor type extensions, inherited tables) may be read loosely or skipped. Purpose notes are inferred from names and are guesses until a person confirms them. It does not read data, constraints enforced by triggers, or meaning that lives only in the application. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '29-legacy-data-dictionary', title: 'Legacy Data Dictionary Builder', version: '1.0.0',
+    summary: 'Parses CREATE TABLE DDL into a field dictionary with types, nullability, keys, references and inferred purpose notes.' };
+
+  const SAMPLE_DDL = `-- Billing database, exported 2011-04-02. Nobody knows who owns it.
+CREATE TABLE dbo.Customer (
+  CustNo      int           NOT NULL PRIMARY KEY,
+  CustName    varchar(120)  NOT NULL,
+  EMail       varchar(255)  NULL,
+  Status      char(1)       NOT NULL DEFAULT 'A',
+  CreatedOn   datetime      NOT NULL DEFAULT getdate(),
+  ModifiedOn  datetime      NULL,
+  Notes       text          NULL
+);
+
+CREATE TABLE dbo.InvoiceHeader (
+  InvoiceNo   int           IDENTITY(1,1) NOT NULL,
+  CustNo      int           NOT NULL,
+  InvoiceDate datetime      NOT NULL,
+  Total       money         NOT NULL,
+  TaxRate     float         NULL,
+  CONSTRAINT PK_InvoiceHeader PRIMARY KEY (InvoiceNo),
+  CONSTRAINT FK_Invoice_Customer FOREIGN KEY (CustNo) REFERENCES dbo.Customer(CustNo)
+);
+
+CREATE TABLE dbo.InvoiceLine (
+  InvoiceNo   int           NOT NULL,
+  LineNo      int           NOT NULL,
+  ProductCode varchar(40)   NULL,
+  Qty         int           NOT NULL,
+  UnitPrice   money         NOT NULL,
+  col6        varchar(50)   NULL,
+  PRIMARY KEY (InvoiceNo, LineNo)
+);
+
+CREATE TABLE dbo.AuditTrail (
+  EventId     bigint        NOT NULL,
+  Payload     nvarchar(max) NULL,
+  ChangedOn   datetime      NULL
+);
+
+CREATE INDEX IX_InvoiceLine_Product ON dbo.InvoiceLine (ProductCode);
+COMMENT ON COLUMN dbo.Customer.Status IS 'A=active, I=inactive, C=closed';`;
+
+  const COLUMN_STOP = /^(not\s+null|null|default|primary\s+key|references|unique|check|identity|auto_increment|generated|comment|collate|constraint)\b/i;
+  const CONSTRAINTS = /^(constraint|primary\s+key|foreign\s+key|unique|check|key|index|period)\b/i;
+
+  const unquote = (s) => String(s).replace(/^[`"[]|[`"\]]$/g, '').replace(/[`"]/g, '');
+  const bare = (s) => {
+    const parts = unquote(String(s).trim()).split('.');
+    return parts[parts.length - 1];
+  };
+
+  function splitTop(body) {
+    const parts = [];
+    let depth = 0, quote = null, cur = '';
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i];
+      if (quote) {
+        cur += c;
+        if (c === quote) quote = null;
+        continue;
+      }
+      if (c === "'" || c === '"' || c === '`') { quote = c; cur += c; continue; }
+      if (c === '(') { depth++; cur += c; continue; }
+      if (c === ')') { depth--; cur += c; continue; }
+      if (c === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; continue; }
+      cur += c;
+    }
+    if (cur.trim() !== '') parts.push(cur.trim());
+    return parts;
+  }
+
+  function splitList(text) {
+    return splitTop(text).map((s) => bare(s.replace(/\s+(asc|desc)$/i, ''))).filter(Boolean);
+  }
+
+  function purposeOf(name, type) {
+    const n = String(name).toLowerCase();
+    const t = String(type).toLowerCase();
+    const numeric = /int|numeric|decimal|bigint|smallint|serial/.test(t);
+    if (n === 'id') return { note: 'The row identifier', confidence: 'high' };
+    if (/uuid/.test(t) && /id$/.test(n)) return { note: 'The row identifier, as a UUID', confidence: 'high' };
+    if (/(no|num|nbr|key)$/.test(n) && numeric) return { note: 'An identifier number for this row', confidence: 'medium' };
+    if (/id$/.test(n) && numeric) return { note: 'An identifier for this row, most likely the key', confidence: 'medium' };
+    if (/code$/.test(n)) return { note: 'A business code; confirm its format and whether it is unique', confidence: 'medium' };
+    if (/name$/.test(n)) return { note: 'A name for the thing this row describes', confidence: 'medium' };
+    if (/^(created|createdon|created_at|create_date|inserted|insertdate|date_created)$/.test(n)) return { note: 'When the row was created', confidence: 'high' };
+    if (/^(modified|modifiedon|modified_at|updated|updatedon|updated_at|last_modified|changedon)$/.test(n)) return { note: 'When the row was last changed', confidence: 'high' };
+    if (/^(deleted|deletedon|deleted_at|is_deleted|isdeleted|removed)$/.test(n)) return { note: 'Soft-delete marker: the row is kept and hidden, not removed', confidence: 'high' };
+    if (/^(is_|has_|can_|allow_|enabled|active|flag)/.test(n)) return { note: 'Boolean flag; confirm which value means yes', confidence: 'medium' };
+    if (/^(status|state|stage|phase)$/.test(n)) return { note: 'Lifecycle state; the allowed values are not in the DDL', confidence: 'low' };
+    if (/email|e_mail/.test(n)) return { note: 'Email address', confidence: 'high' };
+    if (/phone|mobile|tel/.test(n)) return { note: 'Telephone number', confidence: 'high' };
+    if (/^(name|title|label|description|desc)$/.test(n)) return { note: 'Human-readable text', confidence: 'medium' };
+    if (/notes?|comment|remark|memo/.test(n)) return { note: 'Free text written by a person', confidence: 'medium' };
+    if (/qty|quantity|count|num_items|items$/.test(n)) return { note: 'Count of things', confidence: 'medium' };
+    if (/price|amount|total|cost|balance|fee|salary|subtotal/.test(n)) return { note: 'Money; confirm the currency and the rounding rule', confidence: 'medium' };
+    if (/rate|percent|pct|ratio/.test(n)) return { note: 'A rate or proportion; confirm whether it is stored as a fraction or as percent', confidence: 'low' };
+    if (/(_at|_on|date|time)$/.test(n) || /^(d|dt)_/.test(n)) return { note: 'A point in time; confirm the time zone it was written in', confidence: 'medium' };
+    if (/json|xml|payload|blob|binary|data$/.test(n) || /json|text|blob|binary/.test(t)) return { note: 'Unstructured payload; the schema inside it is not in the DDL', confidence: 'medium' };
+    if (/addr|street|city|zip|postal|country/.test(n)) return { note: 'Postal address component', confidence: 'medium' };
+    return { note: 'Meaning not recorded; ask the owner', confidence: 'none' };
+  }
+
+  function parse(ddlText) {
+    const raw = String(ddlText == null ? '' : ddlText);
+    if (raw.trim() === '') throw new Error('Paste the DDL first.');
+    const comments = {};
+    for (const m of raw.matchAll(/comment\s+on\s+column\s+([\w."`[\]]+)\s+is\s+'((?:[^']|'')*)'/gi)) {
+      comments[m[1].toLowerCase().replace(/[`"\[\]]/g, '')] = m[2].replace(/''/g, "'");
+    }
+    const tableComments = {};
+    for (const m of raw.matchAll(/comment\s+on\s+table\s+([\w."`[\]]+)\s+is\s+'((?:[^']|'')*)'/gi)) {
+      tableComments[m[1].toLowerCase().replace(/[`"\[\]]/g, '')] = m[2].replace(/''/g, "'");
+    }
+    const sql = raw.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
+
+    const tables = [];
+    for (const m of sql.matchAll(/create\s+(?:global\s+)?(?:temp(?:orary)?\s+)?table\s+(?:if\s+not\s+exists\s+)?([\w."`[\].]+)\s*\(/gi)) {
+      const name = unquote(m[1].trim());
+      const start = m.index + m[0].length;
+      let depth = 1, i = start, quote = null;
+      for (; i < sql.length; i++) {
+        const c = sql[i];
+        if (quote) { if (c === quote) quote = null; continue; }
+        if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+        if (c === '(') depth++;
+        else if (c === ')') { depth--; if (depth === 0) break; }
+      }
+      const body = sql.slice(start, i);
+      const table = { name, schema: name.includes('.') ? name.split('.')[0] : '', columns: [], primaryKey: [], foreignKeys: [], uniques: [], indexes: [], comment: tableComments[name.toLowerCase()] || '' };
+      for (const part of splitTop(body)) {
+        if (part === '') continue;
+        if (CONSTRAINTS.test(part)) {
+          const pk = part.match(/primary\s+key\s*\(([^)]*)\)/i);
+          if (pk) table.primaryKey = splitList(pk[1]);
+          const fk = part.match(/foreign\s+key\s*\(([^)]*)\)\s*references\s+([\w."`[\].]+)\s*(?:\(([^)]*)\))?/i);
+          if (fk) table.foreignKeys.push({ columns: splitList(fk[1]), table: unquote(fk[2].trim()), columns_ref: fk[3] ? splitList(fk[3]) : [], name: (part.match(/constraint\s+([\w"`[\].]+)/i) || [null, ''])[1] });
+          const uq = part.match(/^unique\s*\(([^)]*)\)/i) || part.match(/constraint\s+[\w"`[\].]+\s+unique\s*\(([^)]*)\)/i);
+          if (uq) table.uniques.push(splitList(uq[1]));
+          continue;
+        }
+        const col = parseColumn(part);
+        if (col) table.columns.push(col);
+      }
+      if (table.primaryKey.length === 0) table.primaryKey = table.columns.filter((c) => c.inPrimaryKey).map((c) => c.name);
+      for (const col of table.columns) {
+        if (table.primaryKey.map((c) => c.toLowerCase()).includes(col.name.toLowerCase())) col.inPrimaryKey = true;
+        for (const fk of table.foreignKeys) {
+          const idx = fk.columns.findIndex((c) => c.toLowerCase() === col.name.toLowerCase());
+          if (idx > -1) col.references = { table: fk.table, column: fk.columns_ref[idx] || fk.columns_ref[0] || '' };
+        }
+        const ck = (name.toLowerCase() + '|' + (table.schema ? table.schema + '.' : '') + name.toLowerCase());
+        for (const key of ck.split('|')) if (comments[key + '.' + col.name.toLowerCase()]) col.comment = comments[key + '.' + col.name.toLowerCase()];
+        const p = purposeOf(col.name, col.type);
+        col.purpose = p.note;
+        col.confidence = p.confidence;
+        if (col.references) {
+          col.purpose = 'Reference to ' + col.references.table + (col.references.column ? '.' + col.references.column : '');
+          col.confidence = 'high';
+        }
+      }
+      tables.push(table);
+    }
+    if (tables.length === 0) throw new Error('No CREATE TABLE statement found in the DDL.');
+
+    for (const m of sql.matchAll(/create\s+(unique\s+)?index\s+([\w."`[\]]+)\s+on\s+([\w."`[\].]+)\s*\(([^)]*)\)/gi)) {
+      const target = unquote(m[3].trim());
+      const table = tables.find((t) => t.name.toLowerCase() === target.toLowerCase() || bare(t.name).toLowerCase() === bare(target).toLowerCase());
+      if (table) table.indexes.push({ name: unquote(m[2].trim()), unique: Boolean(m[1]), columns: splitList(m[4]) });
+    }
+
+    for (const t of tables) {
+      t.flags = [];
+      if (t.primaryKey.length === 0) t.flags.push({ severity: 'medium', code: 'no_primary_key', why: 'No primary key: rows cannot be addressed uniquely, so updates and deletes hit the wrong rows.', fix: 'Add a primary key, or record why the table is append-only.' });
+      const names = t.columns.map((c) => c.name.toLowerCase());
+      if (!names.some((n) => /(created|date|on$|at$|time$|inserted|stamp)/.test(n))) t.flags.push({ severity: 'low', code: 'no_created_column', why: 'No creation timestamp: nobody can tell when a row arrived.', fix: 'Add a creation timestamp with a default, or record that another table holds it.' });
+      for (const c of t.columns) {
+        if (/^(col\d+|field\d*|tmp|temp|data\d*|c\d+|f\d+)$/i.test(c.name)) t.flags.push({ severity: 'medium', code: 'placeholder_name', column: c.name, why: 'A placeholder column name carries no meaning and hides whatever it holds.', fix: 'Rename it once the owner explains what it stores.' });
+        if (/^(float|real|double( precision)?)$/i.test(c.type) && /price|amount|total|cost|balance|fee|salary/.test(c.name.toLowerCase())) t.flags.push({ severity: 'high', code: 'float_money', column: c.name, why: 'Money in a floating-point column accumulates rounding error that shows up in totals.', fix: 'Move it to a fixed-precision decimal, and check the values already stored.' });
+        if (/^(n?varchar|character varying|char varying)$/i.test(c.type)) t.flags.push({ severity: 'medium', code: 'varchar_no_length', column: c.name, why: 'A varchar with no length behaves differently per engine, and silently truncates on some.', fix: 'State the length, or use the unlimited text type your engine recommends.' });
+        if (c.references && c.nullable) t.flags.push({ severity: 'low', code: 'nullable_foreign_key', column: c.name, why: 'A nullable foreign key means the relationship is optional, which is rarely what the report assumes.', fix: 'Confirm the optionality, and make it NOT NULL if the relationship is required.' });
+        if (/^(status|state|type|kind|code)$/i.test(c.name) && !c.comment) t.flags.push({ severity: 'low', code: 'undocumented_domain', column: c.name, why: 'A coded column with no recorded domain: the allowed values live in someone\'s head.', fix: 'Record the value list, in a comment or a lookup table.' });
+      }
+    }
+
+    const columnCount = tables.reduce((n, t) => n + t.columns.length, 0);
+    const flags = tables.flatMap((t) => t.flags.map((f) => ({ ...f, table: t.name })));
+    const critical = flags.filter((f) => f.severity === 'high').length;
+    const band = critical > 0 ? 'attention' : flags.length > 0 ? 'review' : 'clean';
+    const undocumented = tables.reduce((n, t) => n + t.columns.filter((c) => c.confidence === 'none').length, 0);
+    const verdict = tables.length + ' table' + (tables.length === 1 ? '' : 's') + ', ' + columnCount + ' column' + (columnCount === 1 ? '' : 's') + ', ' + flags.length + ' structural flag' + (flags.length === 1 ? '' : 's') + ', ' + undocumented + ' column' + (undocumented === 1 ? '' : 's') + ' with no recorded meaning.';
+    return { tables, flags, counts: { tables: tables.length, columns: columnCount, flags: flags.length, high: critical, undocumented }, band, verdict };
+  }
+
+  function parseColumn(part) {
+    const m = part.match(/^([`"[]?[\w$]+[`"\]]?)\s+([\s\S]+)$/);
+    if (!m) return null;
+    const name = unquote(m[1]);
+    let rest = m[2].trim();
+    let type = '';
+    let depth = 0;
+    for (let i = 0; i < rest.length; i++) {
+      const c = rest[i];
+      if (c === '(') depth++;
+      else if (c === ')') depth--;
+      if (depth === 0 && /\s/.test(c)) {
+        const tail = rest.slice(i).trim();
+        if (COLUMN_STOP.test(tail)) break;
+      }
+      type += c;
+    }
+    type = type.trim().replace(/,$/, '');
+    const tail = rest.slice(rest.indexOf(type) + type.length);
+    const col = { name, type: type.toLowerCase(), nullable: true, default: null, inPrimaryKey: false, references: null, identity: false, comment: '', purpose: '', confidence: 'none' };
+    if (/not\s+null/i.test(tail)) col.nullable = false;
+    const def = tail.match(/default\s+([^,]+?)(?=\s+(?:not\s+null|null|primary\s+key|references|unique|check|comment)\b|$)/i);
+    if (def) {
+      const raw = def[1].trim();
+      col.default = raw.startsWith('(') && raw.endsWith(')') ? raw.slice(1, -1).trim() : raw;
+    }
+    if (/primary\s+key/i.test(tail)) { col.inPrimaryKey = true; col.nullable = false; }
+    if (/identity|auto_increment|serial|generated\s+(?:always|by\s+default)/i.test(type + ' ' + tail)) col.identity = true;
+    const ref = tail.match(/references\s+([\w."`[\].]+)\s*(?:\(([^)]*)\))?/i);
+    if (ref) col.references = { table: unquote(ref[1].trim()), column: ref[2] ? splitList(ref[2])[0] || '' : '' };
+    if (col.inPrimaryKey) col.nullable = false;
+    return col;
+  }
+
+  function toMarkdown(r) {
+    const out = ['# Data dictionary', '', r.verdict, ''];
+    for (const t of r.tables) {
+      out.push('## ' + t.name, '');
+      if (t.comment) out.push(t.comment, '');
+      out.push('| Column | Type | Null | Key | Default | References | Purpose (inferred) |', '| --- | --- | --- | --- | --- | --- | --- |');
+      for (const c of t.columns) {
+        const key = [c.inPrimaryKey ? 'PK' : '', c.references ? 'FK' : ''].filter(Boolean).join(' ');
+        const purpose = c.confidence === 'none' ? '_meaning not recorded_' : c.purpose + (c.confidence === 'low' ? ' _(low confidence)_' : '');
+        out.push('| ' + c.name + ' | ' + c.type + ' | ' + (c.nullable ? 'yes' : 'no') + ' | ' + (key || '') + ' | ' + (c.default || '') + ' | ' + (c.references ? c.references.table + (c.references.column ? '(' + c.references.column + ')' : '') : '') + ' | ' + purpose + ' |');
+      }
+      if (t.indexes.length) {
+        out.push('', 'Indexes: ' + t.indexes.map((i) => i.name + ' (' + i.columns.join(', ') + ')' + (i.unique ? ' unique' : '')).join('; '));
+      }
+      out.push('');
+    }
+    if (r.flags.length) {
+      out.push('## Structural flags', '');
+      for (const f of r.flags) out.push('- **' + f.severity + '** ' + f.table + (f.column ? '.' + f.column : '') + ' — ' + f.why + ' _Fix:_ ' + f.fix);
+      out.push('');
+    }
+    out.push('Purpose notes are inferred from column names and types. Confirm them with the owner before anyone relies on them.');
+    return out.join('\n');
+  }
+
+  return { meta, SAMPLE_DDL, parse, toMarkdown };
+})();
+</script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const ddl = $('ddl'), status = $('status'), out = $('out');
+  let last = null;
+
+  function render(r) {
+    last = r;
+    const band = r.band === 'attention' ? 'bad' : r.band === 'review' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<p><span class="pill ' + band + '">' + r.band + '</span> ' + esc(r.verdict) + '</p>';
+    $('summary').innerHTML = '<div class="kv">' +
+      '<span>tables <b>' + r.counts.tables + '</b></span>' +
+      '<span>columns <b>' + r.counts.columns + '</b></span>' +
+      '<span>flags <b>' + r.counts.flags + '</b></span>' +
+      '<span>high severity <b>' + r.counts.high + '</b></span>' +
+      '<span>meaning not recorded <b>' + r.counts.undocumented + '</b></span></div>';
+
+    $('tables').innerHTML = r.tables.map((t) => {
+      const rows = t.columns.map((c) => {
+        const key = [c.inPrimaryKey ? 'PK' : '', c.references ? 'FK' : ''].filter(Boolean).join(' ');
+        const purpose = c.confidence === 'none'
+          ? '<span class="pill bad">not recorded</span>'
+          : esc(c.purpose) + (c.confidence === 'low' ? ' <span class="pill warn">low</span>' : '');
+        return '<tr><td>' + esc(c.name) + '</td><td>' + esc(c.type) + '</td><td>' + (c.nullable ? 'yes' : 'no') + '</td><td>' + esc(key) + '</td><td>' + esc(c.default || '') + '</td><td>' + (c.references ? esc(c.references.table + (c.references.column ? '(' + c.references.column + ')' : '')) : '') + '</td><td>' + purpose + '</td></tr>';
+      }).join('');
+      const idx = t.indexes.length ? '<p class="note">Indexes: ' + esc(t.indexes.map((i) => i.name + ' (' + i.columns.join(', ') + ')' + (i.unique ? ' unique' : '')).join('; ')) + '</p>' : '';
+      return '<h3>' + esc(t.name) + '</h3>' + (t.comment ? '<p class="note">' + esc(t.comment) + '</p>' : '') +
+        '<table><thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Key</th><th>Default</th><th>References</th><th>Purpose (inferred)</th></tr></thead><tbody>' + rows + '</tbody></table>' + idx;
+    }).join('');
+
+    $('flags').innerHTML = r.flags.length
+      ? '<h2>Structural flags</h2><table><thead><tr><th>Severity</th><th>Where</th><th>Why it matters</th><th>Fix</th></tr></thead><tbody>' + r.flags.map((f) => '<tr><td><span class="pill ' + (f.severity === 'high' ? 'bad' : f.severity === 'medium' ? 'warn' : 'ok') + '">' + f.severity + '</span></td><td>' + esc(f.table + (f.column ? '.' + f.column : '')) + '</td><td>' + esc(f.why) + '</td><td>' + esc(f.fix) + '</td></tr>').join('') + '</tbody></table>'
+      : '<h2>Structural flags</h2><p class="note">None found by these rules. That is not the same as a clean schema: the rules read structure, not meaning.</p>';
+    out.hidden = false;
+  }
+
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  function run() {
+    try {
+      const r = CORE.parse(ddl.value);
+      render(r);
+      status.textContent = 'Parsed ' + r.counts.tables + ' tables.';
+    } catch (e) {
+      out.hidden = true;
+      status.textContent = e.message;
+    }
+  }
+
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { ddl.value = CORE.SAMPLE_DDL; run(); };
+  $('run').onclick = run;
+  $('dl-json').onclick = () => last && download('data-dictionary.json', JSON.stringify(last, null, 2), 'application/json');
+  $('dl-md').onclick = () => last && download('data-dictionary.md', CORE.toMarkdown(last), 'text/markdown');
+
+  ddl.value = CORE.SAMPLE_DDL;
+  if (location.hash === '#selftest') {
+    run();
+    const r = last;
+    document.body.dataset.selftest = JSON.stringify({ ok: Boolean(r && r.counts.tables === 4 && r.counts.columns > 0), verdict: r ? r.verdict : 'no result', summary: r ? 'band ' + r.band + ', ' + r.counts.flags + ' flags, ' + r.counts.undocumented + ' undocumented' : '' });
+  } else {
+    run();
+  }
+})();
+</script>
+</body>
+</html>

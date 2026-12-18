@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Agent Kill-Switch &amp; Circuit-Breaker Policy Generator — zero-server micro-tools 21</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input,select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.grid label{font-weight:400;color:var(--muted);font-size:13px}
+.grid input,.grid select{width:100%;margin-top:5px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.5 ui-monospace,monospace;margin:0 0 10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 21</div>
+  <h1>Agent Kill-Switch &amp; Circuit-Breaker Policy Generator</h1>
+  <p class="lede">Declare the limits you actually agreed, and get the stop rules in writing: what triggers a pause, what opens the breaker, who gets paged, what the kill switch has to do, and what evidence proves it worked.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="grid">
+      <label>Agent name<input id="name" type="text" value="invoice-triage-agent"></label>
+      <label>Owner<input id="owner" type="text" value="platform@acme.test"></label>
+      <label>Autonomy<select id="autonomy">
+        <option value="supervised">Supervised (human approves actions)</option>
+        <option value="human_in_the_loop">Human in the loop (approves above a threshold)</option>
+        <option value="autonomous">Autonomous (no approval step)</option>
+      </select></label>
+      <label>Spend cap per hour<input id="hour" type="number" min="1" step="5" value="25"></label>
+      <label>Spend cap per day<input id="day" type="number" min="1" step="25" value="200"></label>
+      <label>Tool calls per task<input id="calls" type="number" min="1" step="5" value="40"></label>
+      <label>Consecutive retries<input id="retries" type="number" min="1" step="1" value="3"></label>
+      <label>Task runtime cap (minutes)<input id="runtime" type="number" min="1" step="5" value="15"></label>
+      <label>Error rate that opens the breaker (%)<input id="errors" type="number" min="0" max="100" step="5" value="20"></label>
+    </div>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Generate the policy</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">These are the numbers you declare, not benchmarks. The policy is only as good as the runtime that enforces it.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="warnings"></div>
+    <div id="triggers"></div>
+    <div id="doc"></div>
+    <div class="row"><button id="dl">Download policy (Markdown)</button><button id="dljson">Download policy (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no agent connection. Limits: this generates a policy document from the limits you declare. It does not enforce anything, does not see your agent's telemetry, and cannot tell whether a trigger fired. A kill switch is only real if the runtime honours the flag and the credentials can be revoked; the document says what to build, not what exists. Thresholds are your numbers, not a recommendation. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '21-kill-switch-policy', title: 'Agent Kill-Switch & Circuit-Breaker Policy Generator', version: '1.0.0',
+    summary: 'Turns declared agent limits into a written stop policy: triggers, thresholds, breaker states, kill-switch layers, escalation and evidence.' };
+
+  const AUTONOMY = ['supervised', 'human_in_the_loop', 'autonomous'];
+  const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[,\s]/g, '')); return Number.isFinite(n) ? n : NaN; };
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  function generate(input = {}) {
+    const name = String(input.name == null ? '' : input.name).trim();
+    if (name === '') throw new Error('Give the agent a name: the policy is written for a named agent.');
+    const owner = String(input.owner == null ? '' : input.owner).trim();
+    const autonomy = String(input.autonomy || 'supervised').trim().toLowerCase();
+    if (!AUTONOMY.includes(autonomy)) throw new Error('Autonomy must be one of: ' + AUTONOMY.join(', ') + '.');
+
+    const limits = {
+      spendPerHour: num(input.spendPerHour), spendPerDay: num(input.spendPerDay),
+      toolCallsPerTask: num(input.toolCallsPerTask), retriesPerStep: num(input.retriesPerStep),
+      runtimeMinutes: num(input.runtimeMinutes), errorRatePct: num(input.errorRatePct),
+    };
+    const labels = {
+      spendPerHour: 'Spend cap per hour', spendPerDay: 'Spend cap per day', toolCallsPerTask: 'Tool calls per task',
+      retriesPerStep: 'Consecutive retries', runtimeMinutes: 'Task runtime cap (minutes)', errorRatePct: 'Error rate that opens the breaker (%)',
+    };
+    for (const [k, v] of Object.entries(limits)) {
+      if (!Number.isFinite(v)) throw new Error('"' + labels[k] + '" needs a number.');
+      if (v <= 0) throw new Error('"' + labels[k] + '" must be greater than zero.');
+    }
+    if (limits.errorRatePct > 100) throw new Error('"Error rate that opens the breaker (%)" must be between 0 and 100.');
+
+    const warnings = [];
+    if (!owner) warnings.push('No owner is named. A stop policy with no named human is a document nobody acts on.');
+    if (autonomy === 'autonomous') warnings.push('Autonomy is autonomous: there is no approval step between a mistake and its cost. The spend caps are the only brake.');
+    if (limits.retriesPerStep > 5) warnings.push('Retries above five turns one failing call into a spend event; the cap is the wrong control at that level.');
+    if (limits.spendPerDay <= limits.spendPerHour) warnings.push('The daily cap is not above the hourly cap, so the hourly cap is doing nothing.');
+    if (limits.runtimeMinutes > 60) warnings.push('A runtime cap above an hour means a looping agent can burn a full hour before anything stops it.');
+    if (limits.errorRatePct > 50) warnings.push('An error rate above 50% will not open the breaker until most calls have already failed.');
+
+    const who = owner || 'the on-call owner';
+    const triggers = [
+      { id: 'spend_hour', metric: 'Spend in the current hour', threshold: '$' + limits.spendPerHour + ' / hour', action: 'Pause the agent', who,
+        why: 'A burst of tool calls is the fastest way an agent spends money it was never approved to spend.' },
+      { id: 'spend_day', metric: 'Spend in the current day', threshold: '$' + limits.spendPerDay + ' / day', action: 'Stop the agent and escalate', who,
+        why: 'The daily cap is the hard budget line; crossing it is a decision for a person, not the agent.' },
+      { id: 'tool_calls', metric: 'Tool calls in one task', threshold: String(limits.toolCallsPerTask) + ' calls', action: 'Stop the task', who,
+        why: 'A tool-call count that keeps climbing is the shape of a loop, whether or not each call succeeds.' },
+      { id: 'retries', metric: 'Consecutive retries of one step', threshold: String(limits.retriesPerStep) + ' retries', action: 'Stop the task and escalate', who,
+        why: 'Retrying a failing call multiplies cost and hides the fault.' },
+      { id: 'runtime', metric: 'Wall-clock runtime of one task', threshold: String(limits.runtimeMinutes) + ' minutes', action: 'Stop the task', who,
+        why: 'A time cap catches the loop that makes no expensive call but never finishes.' },
+      { id: 'error_rate', metric: 'Error rate over a five-minute window', threshold: String(limits.errorRatePct) + '%', action: 'Open the circuit breaker', who,
+        why: 'Errors are the cheapest signal that the agent has lost the plot.' },
+      { id: 'manual', metric: 'Operator presses the kill switch', threshold: 'Any time', action: 'Stop immediately, drain the queue', who,
+        why: 'A stop that needs a deployment is not a kill switch.' },
+    ];
+    if (autonomy !== 'supervised') {
+      triggers.push({ id: 'approval_gate', metric: 'Single action above the approval threshold', threshold: '$' + round2(limits.spendPerHour / 2) + ' or any destructive tool call',
+        action: 'Hold for human approval', who, why: 'With no per-action approval, one action can exceed the whole hourly cap.' });
+    }
+
+    const states = [
+      { state: 'closed', meaning: 'Normal operation: every call is allowed inside the limits.', enters: 'Startup, or a successful probe after a cool-down.',
+        exits: 'Error rate above ' + limits.errorRatePct + '%, or two consecutive stop triggers.' },
+      { state: 'open', meaning: 'Every call is refused; the queue is held, not dropped.', enters: 'Error rate above ' + limits.errorRatePct + '%, a spend cap breach, or a manual stop.',
+        exits: 'After a cool-down of ' + limits.runtimeMinutes * 2 + ' minutes and a human acknowledgement.' },
+      { state: 'half_open', meaning: 'One probe task is allowed with the smallest useful input.', enters: 'Cool-down elapsed and a human acknowledged.',
+        exits: 'Probe succeeds: closed. Probe fails: open again, and the owner is paged.' },
+    ];
+
+    const killSwitch = [
+      { layer: 'Flag', what: 'A configuration flag the agent checks before every tool call and every model call.', test: 'Flip the flag in staging and confirm the next call is refused within one task step.' },
+      { layer: 'Queue', what: 'Stop consuming work and hold in-flight tasks for inspection instead of deleting them.', test: 'Confirm the queue depth stops falling and no task is lost.' },
+      { layer: 'Credentials', what: 'Revoke the agent identity and rotate its tool credentials, so a running process cannot continue.', test: 'Confirm a tool call fails with an authentication error, not a timeout.' },
+    ];
+
+    const checklist = [
+      { item: 'Every trigger above has an owner and a paging route.', evidence: 'Paging configuration and the last test page.' },
+      { item: 'The kill-switch flag is read before each call, not once at startup.', evidence: 'Code reference and a test that flips the flag mid-task.' },
+      { item: 'Spend caps are enforced by the platform, not only counted by the agent.', evidence: 'Platform budget or gateway limit screenshot.' },
+      { item: 'The audit log records each tool call, its cost and its outcome.', evidence: 'A sample log excerpt covering one full task.' },
+      { item: 'A stop preserves state: queue, in-flight task and last known good output.', evidence: 'Runbook step and a drill record.' },
+      { item: 'The breaker has been opened on purpose, in staging, this quarter.', evidence: 'Drill notes with date and result.' },
+      { item: 'Credential revocation has been tested, not just documented.', evidence: 'Revocation test record with the error observed.' },
+      { item: 'The owner and the thresholds are reviewed when the agent changes scope.', evidence: 'Change record or review note.' },
+    ];
+
+    const md = [];
+    md.push('# Agent stop policy: ' + name);
+    md.push('');
+    md.push('- Owner: ' + (owner || 'UNASSIGNED'));
+    md.push('- Autonomy: ' + autonomy.replace(/_/g, ' '));
+    md.push('- Limits: $' + limits.spendPerHour + '/hour, $' + limits.spendPerDay + '/day, ' + limits.toolCallsPerTask + ' tool calls per task, '
+      + limits.retriesPerStep + ' retries, ' + limits.runtimeMinutes + ' minutes per task, breaker at ' + limits.errorRatePct + '% errors');
+    md.push('');
+    md.push('## Stop triggers');
+    md.push('');
+    md.push('| Trigger | Metric | Threshold | Action | Who | Why |');
+    md.push('|---|---|---|---|---|---|');
+    for (const t of triggers) md.push('| ' + t.id + ' | ' + t.metric + ' | ' + t.threshold + ' | ' + t.action + ' | ' + t.who + ' | ' + t.why + ' |');
+    md.push('');
+    md.push('## Circuit breaker');
+    md.push('');
+    for (const s of states) md.push('- **' + s.state + '** — ' + s.meaning + ' Enters on: ' + s.enters + ' Exits on: ' + s.exits);
+    md.push('');
+    md.push('## Kill switch');
+    md.push('');
+    for (const k of killSwitch) md.push('- **' + k.layer + '** — ' + k.what + ' Test: ' + k.test);
+    md.push('');
+    md.push('## Escalation');
+    md.push('');
+    md.push('1. The trigger pauses or stops the agent automatically; nobody has to notice first.');
+    md.push('2. ' + who + ' is paged with the trigger id, the measured value and the threshold.');
+    md.push('3. The owner decides: resume with a raised limit, resume with the same limit, or keep it stopped.');
+    md.push('4. Every decision is written to the change record with the value that triggered it.');
+    md.push('');
+    md.push('## Evidence checklist');
+    md.push('');
+    for (const c of checklist) md.push('- [ ] ' + c.item + ' _Evidence: ' + c.evidence + '_');
+
+    const verdict = triggers.length + ' trigger(s) and ' + states.length + ' breaker states for "' + name + '", '
+      + (autonomy === 'supervised' ? 'with a human approving actions.' : autonomy === 'human_in_the_loop' ? 'with a human approving actions above $' + round2(limits.spendPerHour / 2) + '.' : 'with no approval step at all.')
+      + ' ' + warnings.length + ' thing(s) to fix before this is safe: ' + (warnings.length ? 'see the warnings.' : 'none.');
+
+    return { name, owner, autonomy, limits, triggers, states, killSwitch, checklist, warnings, markdown: md.join('\n') + '\n', verdict };
+  }
+
+  const SAMPLE = { name: 'invoice-triage-agent', owner: 'platform@acme.test', autonomy: 'human_in_the_loop',
+    spendPerHour: 25, spendPerDay: 200, toolCallsPerTask: 40, retriesPerStep: 3, runtimeMinutes: 15, errorRatePct: 20 };
+
+  return { meta, AUTONOMY, generate, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function read() {
+    return { name: $('name').value, owner: $('owner').value, autonomy: $('autonomy').value,
+      spendPerHour: $('hour').value, spendPerDay: $('day').value, toolCallsPerTask: $('calls').value,
+      retriesPerStep: $('retries').value, runtimeMinutes: $('runtime').value, errorRatePct: $('errors').value };
+  }
+
+  function run() {
+    let res;
+    try { res = CORE.generate(read()); }
+    catch (e) {
+      $('status').textContent = 'Check the inputs: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.triggers.length + ' trigger(s)';
+    const cls = res.warnings.length === 0 ? 'ok' : res.warnings.length > 2 ? 'bad' : 'warn';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + (res.warnings.length === 0 ? 'READY TO ADOPT' : res.warnings.length + ' WARNING(S)') + '</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('warnings').innerHTML = res.warnings.length === 0 ? '' : '<h2>Fix before use</h2><ul>' + res.warnings.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul>';
+    $('triggers').innerHTML = '<h2>Stop triggers</h2><table><tr><th>Id</th><th>Metric</th><th>Threshold</th><th>Action</th><th>Who</th><th>Why</th></tr>'
+      + res.triggers.map((t) => '<tr><td>' + esc(t.id) + '</td><td>' + esc(t.metric) + '</td><td>' + esc(t.threshold) + '</td><td>' + esc(t.action) + '</td><td>'
+        + esc(t.who) + '</td><td>' + esc(t.why) + '</td></tr>').join('') + '</table>';
+    $('doc').innerHTML = '<h2>Policy document</h2><pre>' + esc(res.markdown) + '</pre>';
+    publish({ ok: true, verdict: res.warnings.length ? 'warnings' : 'ready', summary: res.triggers.length + ' triggers, ' + res.warnings.length + ' warning(s)' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => {
+    const s = CORE.SAMPLE;
+    $('name').value = s.name; $('owner').value = s.owner; $('autonomy').value = s.autonomy; $('hour').value = s.spendPerHour;
+    $('day').value = s.spendPerDay; $('calls').value = s.toolCallsPerTask; $('retries').value = s.retriesPerStep;
+    $('runtime').value = s.runtimeMinutes; $('errors').value = s.errorRatePct; $('status').textContent = '';
+  };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('agent-stop-policy.md', last.markdown, 'text/markdown'); };
+  $('dljson').onclick = () => { if (last) download('agent-stop-policy.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Kubernetes YAML Security Linter — zero-server micro-tools 15</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 15</div>
+  <h1>Kubernetes YAML Security Linter</h1>
+  <p class="lede">Paste one or more manifests and get the misconfigurations that show up in real incidents: privileged containers, the <code>latest</code> tag, no resource limits, host namespaces, hostPath mounts and secrets written into env. Every finding names the resource, the field and the fix.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="yaml">Manifests — separate documents with <code>---</code></label>
+    <textarea id="yaml" spellcheck="false" style="min-height:260px"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Lint</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">A small YAML reader for manifests: maps, lists, comments, quotes and multiple documents. Anchors, aliases, multi-line block scalars and merge keys are not supported and are reported as an error rather than guessed.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="findings"></div>
+    <div class="row"><button id="dl">Download report (JSON)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no cluster access, no kubectl, no policy engine download. The manifests never leave this page. Limits: it is not a Kubernetes schema validator and not a replacement for admission control or a full scanner. It checks a fixed rule set against the subset of YAML it can read, so an anchor, a merge key or a templated manifest is rejected rather than half-read. It says nothing about images, CVEs, RBAC or network policy, and a clean result is not an approval to deploy. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '15-k8s-yaml-linter', title: 'Kubernetes YAML Security Linter', version: '1.0.0',
+    summary: 'Reads Kubernetes manifests with a small YAML reader and reports container and pod misconfigurations with severity, field and fix.' };
+
+  const SEV = { critical: 25, high: 15, medium: 8, low: 3 };
+
+  function stripComment(line) {
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (quote) { if (c === quote) quote = null; continue; }
+      if (c === '"' || c === "'") { quote = c; continue; }
+      if (c === '#' && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i);
+    }
+    return line;
+  }
+
+  function scalar(raw) {
+    const s = String(raw).trim();
+    if (s === '') return '';
+    if ((s.startsWith('"') && s.endsWith('"') && s.length > 1) || (s.startsWith("'") && s.endsWith("'") && s.length > 1)) return s.slice(1, -1);
+    if (s === '{}') return {};
+    if (s === '[]') return [];
+    if (/^true$/i.test(s)) return true;
+    if (/^false$/i.test(s)) return false;
+    if (/^-?\d+(?:\.\d+)?$/.test(s)) return Number(s);
+    return s;
+  }
+
+  function parseNode(lines, i, indent) {
+    if (i >= lines.length) return [null, i];
+    if (lines[i].indent < indent) return [null, i];
+    const ind = lines[i].indent;
+    if (/^-(\s|$)/.test(lines[i].text)) {
+      const seq = [];
+      while (i < lines.length && lines[i].indent === ind && /^-(\s|$)/.test(lines[i].text)) {
+        const rest = lines[i].text.replace(/^-\s?/, '');
+        if (rest === '') {
+          const [v, j] = parseNode(lines, i + 1, ind + 1);
+          seq.push(v === null ? null : v); i = j;
+        } else if (/^[^:]+:(\s|$)/.test(rest)) {
+          const sub = [{ indent: ind + 2, text: rest, no: lines[i].no }];
+          let j = i + 1;
+          while (j < lines.length && lines[j].indent > ind) { sub.push(lines[j]); j++; }
+          const [v] = parseNode(sub, 0, ind + 2);
+          seq.push(v === null ? {} : v); i = j;
+        } else { seq.push(scalar(rest)); i++; }
+      }
+      return [seq, i];
+    }
+    const map = {};
+    while (i < lines.length && lines[i].indent === ind && !/^-(\s|$)/.test(lines[i].text)) {
+      const m = lines[i].text.match(/^([^:]+):(.*)$/);
+      if (!m) throw new Error('Cannot read line ' + lines[i].no + ': "' + lines[i].text.trim() + '" is not a key or a list item.');
+      const key = m[1].trim();
+      if (Object.prototype.hasOwnProperty.call(map, key)) {
+        throw new Error('Line ' + lines[i].no + ': duplicate YAML key "' + key + '" is not supported.');
+      }
+      const rest = m[2].trim();
+      if (rest === '') {
+        const next = lines[i + 1];
+        const childIndent = next && /^-(\s|$)/.test(next.text) && next.indent === ind ? ind : ind + 1;
+        const [v, j] = parseNode(lines, i + 1, childIndent);
+        map[key] = v === null ? {} : v;
+        i = j;
+      } else { map[key] = scalar(rest); i++; }
+    }
+    return [map, i];
+  }
+
+  function parseYaml(text) {
+    if (typeof text !== 'string' || text.trim() === '') throw new Error('Paste at least one manifest.');
+    const raw = text.replace(/\r\n/g, '\n').split('\n');
+    const docs = [];
+    let current = [];
+    for (let n = 0; n < raw.length; n++) {
+      const line = raw[n];
+      if (/^---\s*$/.test(line.trim())) { docs.push(current); current = []; continue; }
+      if (/^(\.\.\.)\s*$/.test(line.trim())) continue;
+      const body = stripComment(line);
+      if (body.trim() === '') continue;
+      const m = body.match(/^(\s*)(.*)$/);
+      if (/\t/.test(m[1])) throw new Error('Line ' + (n + 1) + ': tabs are not valid YAML indentation. Use spaces.');
+      if (/(?:^|:\s+)[&*]\S/.test(body) || /(?:^|:\s+)<<\s*:/.test(body)) throw new Error('Line ' + (n + 1) + ': anchors, aliases and merge keys are not supported by this reader.');
+      if (/^\s*[^\s#][^:]*:\s*[|>][-+]?\s*$/.test(body)) throw new Error('Line ' + (n + 1) + ': block scalars (| and >) are not supported by this reader.');
+      current.push({ indent: m[1].length, text: m[2].replace(/\s+$/, ''), no: n + 1 });
+    }
+    docs.push(current);
+    const parsed = docs.filter((d) => d.length).map((lines) => {
+      const [v, end] = parseNode(lines, 0, lines[0].indent);
+      if (end !== lines.length) throw new Error('Line ' + lines[end].no + ': unexpected indentation.');
+      return v;
+    });
+    if (parsed.length === 0) throw new Error('No YAML document found.');
+    return parsed;
+  }
+
+  const get = (o, path) => path.split('.').reduce((acc, k) => (acc && typeof acc === 'object' ? acc[k] : undefined), o);
+  const asArray = (v) => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
+
+  function podSpec(doc) {
+    const kind = String(doc.kind || '');
+    if (kind === 'Pod') return { spec: doc.spec, where: 'spec' };
+    if (kind === 'CronJob') return { spec: get(doc, 'spec.jobTemplate.spec.template.spec'), where: 'spec.jobTemplate.spec.template.spec' };
+    if (/^(Deployment|StatefulSet|DaemonSet|ReplicaSet|Job|ReplicationController)$/.test(kind)) return { spec: get(doc, 'spec.template.spec'), where: 'spec.template.spec' };
+    return { spec: null, where: null };
+  }
+
+  function lint(text) {
+    const docs = parseYaml(text);
+    const findings = [];
+    const resources = [];
+    const add = (severity, rule, resource, field, evidence, why, fix) => findings.push({ severity, rule, resource, field, evidence, why, fix });
+
+    docs.forEach((doc, di) => {
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('Document ' + (di + 1) + ' is not a mapping: a manifest needs kind, metadata and spec keys.');
+      const kind = String(doc.kind || '');
+      const name = String(get(doc, 'metadata.name') || 'unnamed-' + (di + 1));
+      const id = (kind || 'Document') + '/' + name;
+      resources.push({ id, kind, name });
+
+      if (/^(Service)$/.test(kind)) {
+        const type = String(get(doc, 'spec.type') || 'ClusterIP');
+        if (/^(NodePort|LoadBalancer)$/.test(type)) {
+          add('low', 'exposed_service', id, 'spec.type', type, 'A ' + type + ' service is reachable from outside the cluster by design.', 'Use ClusterIP behind an ingress you control, or restrict the source ranges.');
+        }
+        return;
+      }
+
+      const { spec, where } = podSpec(doc);
+      if (!spec) return;
+      const podSc = spec.securityContext || {};
+      if (spec.hostNetwork === true) add('high', 'host_namespace', id, where + '.hostNetwork', 'hostNetwork: true', 'The pod shares the node network namespace and can reach node-local services.', 'Remove hostNetwork unless the workload is a network plugin.');
+      if (spec.hostPID === true) add('high', 'host_namespace', id, where + '.hostPID', 'hostPID: true', 'The pod can see and signal every process on the node.', 'Remove hostPID.');
+      if (spec.hostIPC === true) add('high', 'host_namespace', id, where + '.hostIPC', 'hostIPC: true', 'The pod shares node IPC and can read shared memory of other pods.', 'Remove hostIPC.');
+      for (const vol of asArray(spec.volumes)) {
+        if (vol && vol.hostPath) add('high', 'host_path', id, where + '.volumes[' + (vol.name || '?') + ']', 'hostPath: ' + String(vol.hostPath.path || ''), 'A hostPath mount writes to the node filesystem and survives the pod.', 'Use a PersistentVolumeClaim, or mount a read-only path with a narrow subPath.');
+      }
+      if (spec.automountServiceAccountToken !== false && spec.serviceAccountName) {
+        add('low', 'sa_token', id, where + '.automountServiceAccountToken', 'not set with serviceAccountName: ' + spec.serviceAccountName, 'The service account token is mounted into the pod whether the app needs the API or not.', 'Set automountServiceAccountToken: false unless the workload calls the API server.');
+      }
+
+      for (const c of asArray(spec.containers)) {
+        const cname = String(c && c.name || 'container');
+        const field = where + '.containers[' + cname + ']';
+        const image = String(c && c.image || '');
+        if (!image) add('high', 'no_image', id, field + '.image', 'image missing', 'A container without an image cannot be pinned or verified.', 'Set an image with an explicit tag.');
+        else if (/:latest$/.test(image) || !/:[^/]+$/.test(image)) add('medium', 'image_tag', id, field + '.image', image, 'An unpinned image tag means the code that runs can change without a manifest change.', 'Pin a version or a digest.');
+        const sc = (c && c.securityContext) || {};
+        const effectiveRunAsNonRoot = sc.runAsNonRoot === undefined ? podSc.runAsNonRoot : sc.runAsNonRoot;
+        if (effectiveRunAsNonRoot !== true) {
+          add('medium', 'run_as_non_root', id, field + '.securityContext.runAsNonRoot', 'effective runAsNonRoot is not true', 'Without runAsNonRoot a container image that defaults to root runs as root.', 'Set securityContext.runAsNonRoot: true and a numeric runAsUser.');
+        }
+        if (sc.privileged === true) add('critical', 'privileged', id, field + '.securityContext.privileged', 'privileged: true', 'A privileged container has the capabilities of the node and can break out of the pod.', 'Remove privileged; add only the capabilities the workload needs.');
+        if (sc.allowPrivilegeEscalation !== false) add('medium', 'privilege_escalation', id, field + '.securityContext.allowPrivilegeEscalation', 'not set to false', 'Without allowPrivilegeEscalation: false a process can gain more privileges than its parent.', 'Set allowPrivilegeEscalation: false.');
+        const effectiveRunAsUser = sc.runAsUser === undefined ? podSc.runAsUser : sc.runAsUser;
+        if (effectiveRunAsUser === 0) add('high', 'root_user', id, field + '.securityContext.runAsUser', 'effective runAsUser: 0', 'Running as UID 0 inside the container is the usual first step of a container escape.', 'Run as a non-zero UID.');
+        const added = asArray(get(sc, 'capabilities.add')).map((x) => String(x).toUpperCase());
+        const risky = added.filter((x) => ['SYS_ADMIN', 'NET_ADMIN', 'SYS_PTRACE', 'ALL', 'SYS_MODULE'].includes(x));
+        if (risky.length) add('high', 'capabilities', id, field + '.securityContext.capabilities.add', risky.join(', '), 'These capabilities grant node-level powers inside the container.', 'Drop ALL and add back only what the app needs.');
+        else if (!asArray(get(sc, 'capabilities.drop')).map((x) => String(x).toUpperCase()).includes('ALL')) add('low', 'capabilities_drop', id, field + '.securityContext.capabilities.drop', 'drop ALL missing', 'Dropping all capabilities is the cheapest hardening step available.', 'Set capabilities.drop: ["ALL"].');
+        const limits = get(c, 'resources.limits');
+        if (!limits || !limits.cpu || !limits.memory) add('medium', 'no_limits', id, field + '.resources.limits', 'cpu or memory limit missing', 'A container without limits can consume the node and evict its neighbours.', 'Set both cpu and memory limits.');
+        else if (!get(c, 'resources.requests')) add('low', 'no_requests', id, field + '.resources.requests', 'requests missing', 'Without requests the scheduler cannot place the pod properly.', 'Set requests at or below the limits.');
+        if (!c || (!c.readinessProbe && !c.livenessProbe)) add('low', 'no_probes', id, field, 'no readiness or liveness probe', 'A container with no probe keeps receiving traffic while it is broken.', 'Add a readiness probe at minimum.');
+        for (const env of asArray(c && c.env)) {
+          const envName = String(env && env.name || '');
+          if (!env || env.value === undefined) continue;
+          if (/(SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|CREDENTIAL)/i.test(envName)) {
+            add('high', 'inline_secret', id, field + '.env[' + envName + ']', envName + ' has a literal value', 'A literal secret in a manifest is stored in git, in the API server and in every copy of the YAML.', 'Use valueFrom with a Secret reference, and keep the Secret out of git.');
+          }
+        }
+      }
+    });
+
+    findings.sort((a, b) => SEV[b.severity] - SEV[a.severity] || a.resource.localeCompare(b.resource) || a.rule.localeCompare(b.rule));
+    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const f of findings) counts[f.severity]++;
+    const score = Math.min(100, findings.reduce((s, f) => s + SEV[f.severity], 0));
+    const band = counts.critical ? 'critical' : score >= 40 ? 'high' : score >= 15 ? 'medium' : score > 0 ? 'low' : 'clean';
+    const byResource = resources.map((r) => ({ ...r, findings: findings.filter((f) => f.resource === r.id).length }));
+    const verdict = findings.length === 0
+      ? 'No misconfiguration from this rule set in ' + resources.length + ' resource(s).'
+      : findings.length + ' finding(s) across ' + resources.length + ' resource(s): ' + counts.critical + ' critical, ' + counts.high + ' high, '
+        + counts.medium + ' medium, ' + counts.low + ' low. ' + (counts.critical ? 'A critical finding means a container that can take the node.' : 'Nothing critical; the high findings still change what an attacker can reach.');
+
+    return { findings, resources: byResource, counts, score, band, verdict, documents: docs.length };
+  }
+
+  const SAMPLE = [
+    'apiVersion: apps/v1',
+    'kind: Deployment',
+    'metadata:',
+    '  name: payments-api',
+    'spec:',
+    '  replicas: 2',
+    '  template:',
+    '    spec:',
+    '      hostNetwork: true',
+    '      volumes:',
+    '        - name: docker-sock',
+    '          hostPath:',
+    '            path: /var/run/docker.sock',
+    '      containers:',
+    '        - name: api',
+    '          image: registry.test/payments:latest',
+    '          securityContext:',
+    '            privileged: true',
+    '            runAsUser: 0',
+    '          env:',
+    '            - name: STRIPE_SECRET_KEY',
+    '              value: sk_test_placeholder_value',
+    '            - name: LOG_LEVEL',
+    '              value: info',
+    '---',
+    'apiVersion: v1',
+    'kind: Service',
+    'metadata:',
+    '  name: payments-api',
+    'spec:',
+    '  type: LoadBalancer',
+    '  ports:',
+    '    - port: 443',
+    '      targetPort: 8443',
+    '---',
+    'apiVersion: apps/v1',
+    'kind: Deployment',
+    'metadata:',
+    '  name: reporting-api',
+    'spec:',
+    '  template:',
+    '    spec:',
+    '      securityContext:',
+    '        runAsNonRoot: true',
+    '        runAsUser: 10001',
+    '      containers:',
+    '        - name: api',
+    '          image: registry.test/reporting:1.4.2',
+    '          securityContext:',
+    '            allowPrivilegeEscalation: false',
+    '            capabilities:',
+    '              drop:',
+    '                - ALL',
+    '          resources:',
+    '            limits:',
+    '              cpu: 500m',
+    '              memory: 512Mi',
+    '            requests:',
+    '              cpu: 250m',
+    '              memory: 256Mi',
+    '          readinessProbe:',
+    '            httpGet:',
+    '              path: /healthz',
+    '              port: 8080',
+  ].join('\n');
+
+  return { meta, parseYaml, lint, SAMPLE, SEV };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.lint($('yaml').value); }
+    catch (e) {
+      $('status').textContent = 'Cannot read the manifest: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.documents + ' document(s), ' + res.resources.length + ' resource(s)';
+    const cls = res.band === 'critical' || res.band === 'high' ? 'bad' : res.band === 'medium' || res.band === 'low' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.band.toUpperCase() + ' · ' + res.score + '/100</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Resources</th></tr>'
+      + '<tr><td>' + res.counts.critical + '</td><td>' + res.counts.high + '</td><td>' + res.counts.medium + '</td><td>' + res.counts.low + '</td><td>'
+      + esc(res.resources.map((r) => r.id + ' (' + r.findings + ')').join(', ')) + '</td></tr></table>';
+    $('findings').innerHTML = res.findings.length === 0
+      ? '<h2>Findings</h2><p>Nothing from this rule set fired.</p>'
+      : '<h2>Findings</h2><table><tr><th>Severity</th><th>Resource and field</th><th>Evidence</th><th>Why it matters</th><th>Fix</th></tr>'
+        + res.findings.map((f) => '<tr><td><span class="pill ' + (f.severity === 'critical' || f.severity === 'high' ? 'bad' : f.severity === 'medium' ? 'warn' : 'ok') + '">'
+          + f.severity.toUpperCase() + '</span></td><td>' + esc(f.resource) + '<br><span class="status">' + esc(f.field) + '</span></td><td>' + esc(f.evidence) + '</td><td>' + esc(f.why) + '</td><td>' + esc(f.fix) + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.band, summary: res.findings.length + ' finding(s), ' + res.counts.critical + ' critical, ' + res.counts.high + ' high' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('yaml').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('k8s-lint.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('yaml').value = CORE.SAMPLE;
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

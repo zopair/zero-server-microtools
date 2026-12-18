@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Non-Human Identity Inventory Tracker — zero-server micro-tools 24</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+#ranked table{min-width:100%;font-size:11.5px}
+#ranked th,#ranked td{padding:6px 5px}
+#ranked th:nth-child(1),#ranked td:nth-child(1){width:3%}
+#ranked th:nth-child(2),#ranked td:nth-child(2){width:15%}
+#ranked th:nth-child(3),#ranked td:nth-child(3){width:14%}
+#ranked th:nth-child(4),#ranked td:nth-child(4){width:15%}
+#ranked th:nth-child(5),#ranked td:nth-child(5){width:9%}
+#ranked th:nth-child(6),#ranked td:nth-child(6){width:10%}
+#ranked th:nth-child(7),#ranked td:nth-child(7){width:7%}
+#ranked th:nth-child(8),#ranked td:nth-child(8){width:5%}
+#ranked th:nth-child(9),#ranked td:nth-child(9){width:13%}
+#ranked th:nth-child(10),#ranked td:nth-child(10){width:9%}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 24</div>
+  <h1>Non-Human Identity Inventory Tracker</h1>
+  <p class="lede">Paste the service-account and bot export and get the ones that matter: nobody owns, nobody used, credentials older than the policy, production admin scope with no second factor. Ranked by what an attacker would take first.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="csv">Identity export (CSV)</label>
+    <textarea id="csv" spellcheck="false" style="min-height:200px"></textarea>
+    <p class="status" style="margin:8px 0 0">Columns: <code>identity_id, type, owner, created, last_used, credential_age_days, mfa, scope, environment</code>. Dates are <code>YYYY-MM-DD</code>; <code>last_used</code> may be empty or <code>never</code>. <code>scope</code> is read, write or admin; <code>environment</code> is prod, staging or dev.</p>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Rank the identities</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">As of<input id="asof" type="date" style="width:160px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Stale after days<input id="stale" type="number" min="1" step="10" value="90" style="width:90px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Credential age limit<input id="age" type="number" min="1" step="30" value="365" style="width:90px"></label>
+      <span id="status" class="status"></span>
+    </div>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="ranked"></div>
+    <div id="rollup"></div>
+    <div id="warnings"></div>
+    <div class="row"><button id="dl">Download inventory (JSON)</button><button id="dlcsv">Download ranked list (CSV)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no cloud credential, no directory connection. The export never leaves this page, and no secret belongs in it: ids, dates and owners only. Limits: it reasons only from the columns you paste, so an identity with no last-used data is reported as unknown rather than assumed unused. It cannot disable anything, cannot see permissions beyond the scope column, and does not know whether a bot is a person in disguise. Risk weights are a fixed opinion shown per row, not a model of your environment. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '24-nonhuman-identity-tracker', title: 'Non-Human Identity Inventory Tracker', version: '1.0.0',
+    summary: 'Ranks service accounts, bots and API identities by orphaned ownership, staleness, credential age, missing MFA and production admin scope.' };
+
+  const COLUMNS = ['identity_id', 'type', 'owner', 'created', 'last_used', 'credential_age_days', 'mfa', 'scope', 'environment'];
+  const REQUIRED = ['identity_id', 'type', 'owner', 'credential_age_days'];
+  const DAY = 86400000;
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cell += c;
+      } else if (c === '"') quoted = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
+  }
+
+  function toDate(s) {
+    const m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    const d = new Date(t);
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+  }
+  const fmt = (t) => new Date(t).toISOString().slice(0, 10);
+  const num = (v) => { const s = String(v == null ? '' : v).replace(/[,\s]/g, ''); if (s === '') return NaN; const n = Number(s); return Number.isFinite(n) ? n : NaN; };
+
+  const WEIGHT = { orphan: 25, stale: 15, old_credential: 15, no_mfa: 20, admin_prod: 20, never_used: 20, dormant: 10 };
+
+  function analyse(text, opts = {}) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) throw new Error('The export needs a header row and at least one identity row.');
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const idx = {};
+    for (const c of COLUMNS) idx[c] = header.indexOf(c);
+    for (const c of REQUIRED) if (idx[c] < 0) throw new Error('Missing column "' + c + '". Expected: ' + COLUMNS.join(', ') + '.');
+    const asOf = opts.asOf ? toDate(opts.asOf) : Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+    if (asOf === null) throw new Error('The "as of" date must be written as YYYY-MM-DD.');
+    const staleDays = Number.isFinite(Number(opts.staleDays)) ? Math.max(1, Number(opts.staleDays)) : 90;
+    const ageLimit = Number.isFinite(Number(opts.ageLimitDays)) ? Math.max(1, Number(opts.ageLimitDays)) : 365;
+
+    const identities = [], warnings = [];
+    rows.slice(1).forEach((r, i) => {
+      const line = i + 2;
+      const get = (c) => (idx[c] >= 0 ? String(r[idx[c]] == null ? '' : r[idx[c]]).trim() : '');
+      const id = get('identity_id') || 'row ' + line;
+      const age = num(get('credential_age_days'));
+      if (!Number.isFinite(age) || age < 0) {
+        warnings.push({ line, id, message: 'credential_age_days "' + get('credential_age_days') + '" is not a number, so this identity is out of the ranking.' });
+        return;
+      }
+      const type = get('type').toLowerCase() || 'unknown';
+      const owner = get('owner');
+      const scope = get('scope').toLowerCase() || 'unknown';
+      const env = get('environment').toLowerCase() || 'unknown';
+      const mfa = get('mfa').toLowerCase();
+      const lastRaw = get('last_used').toLowerCase();
+      const created = toDate(get('created'));
+      const lastUsed = toDate(lastRaw);
+      const neverUsed = lastRaw === '' || lastRaw === 'never' || lastRaw === 'none';
+      if (!neverUsed && lastUsed === null) warnings.push({ line, id, message: 'last_used "' + get('last_used') + '" is not a date or "never"; treated as unknown.' });
+      const daysSinceUse = lastUsed === null ? null : Math.round((asOf - lastUsed) / DAY);
+
+      const reasons = [];
+      if (!owner || /^(unknown|none|unassigned|-)$/i.test(owner)) reasons.push({ code: 'orphan', text: 'No owner: nobody is accountable for rotating or revoking it' });
+      if (neverUsed) reasons.push({ code: 'never_used', text: 'No recorded use at all' });
+      else if (daysSinceUse !== null && daysSinceUse >= staleDays) reasons.push({ code: 'stale', text: 'Unused for ' + daysSinceUse + ' days' });
+      if (age > ageLimit) reasons.push({ code: 'old_credential', text: 'Credential is ' + age + ' days old, over the ' + ageLimit + '-day limit' });
+      if (env === 'prod' && scope === 'admin') reasons.push({ code: 'admin_prod', text: 'Production admin scope' });
+      if (env === 'prod' && (mfa === 'no' || mfa === 'false' || mfa === '')) reasons.push({ code: 'no_mfa', text: 'Production identity with no second factor' });
+      if (daysSinceUse !== null && daysSinceUse >= staleDays * 2) reasons.push({ code: 'dormant', text: 'Dormant for more than ' + staleDays * 2 + ' days: a candidate for deletion, not rotation' });
+
+      const risk = Math.min(100, reasons.reduce((s, x) => s + (WEIGHT[x.code] || 0), 0));
+      identities.push({
+        id, type, owner: owner || 'unassigned', scope, environment: env, mfa: mfa || 'unknown',
+        credentialAgeDays: age, created: created === null ? null : fmt(created),
+        lastUsed: neverUsed ? 'never' : lastUsed === null ? 'unknown' : fmt(lastUsed),
+        daysSinceUse, reasons, risk,
+        band: risk >= 60 ? 'critical' : risk >= 30 ? 'high' : risk > 0 ? 'medium' : 'low',
+        action: risk >= 60 ? 'Disable now, then decide whether it is still needed' : risk >= 30 ? 'Rotate and assign an owner this week' : risk > 0 ? 'Put it on the next rotation cycle' : 'No action',
+      });
+    });
+    if (identities.length === 0) throw new Error('No usable identity rows: every row had an unreadable credential age.');
+
+    identities.sort((a, b) => b.risk - a.risk || a.id.localeCompare(b.id));
+    identities.forEach((x, i) => { x.rank = i + 1; });
+
+    const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+    for (const x of identities) counts[x.band]++;
+    const orphans = identities.filter((x) => x.reasons.some((r) => r.code === 'orphan')).length;
+    const neverUsed = identities.filter((x) => x.reasons.some((r) => r.code === 'never_used')).length;
+    const prodAdmin = identities.filter((x) => x.reasons.some((r) => r.code === 'admin_prod')).length;
+
+    const byType = {};
+    const byOwner = {};
+    for (const x of identities) {
+      byType[x.type] = byType[x.type] || { type: x.type, count: 0, risk: 0 };
+      byType[x.type].count++;
+      byType[x.type].risk = Math.max(byType[x.type].risk, x.risk);
+      byOwner[x.owner] = byOwner[x.owner] || { owner: x.owner, count: 0, worst: null };
+      byOwner[x.owner].count++;
+      if (!byOwner[x.owner].worst || x.risk > byOwner[x.owner].worst.risk) byOwner[x.owner].worst = x;
+    }
+
+    const verdict = identities.length + ' non-human identit' + (identities.length === 1 ? 'y' : 'ies') + ': ' + counts.critical + ' critical, ' + counts.high + ' high. '
+      + orphans + ' with no owner, ' + neverUsed + ' never used, ' + prodAdmin + ' with production admin scope. '
+      + (counts.critical ? 'Start with ' + identities[0].id + ' (risk ' + identities[0].risk + ').' : 'Nothing critical at these thresholds.');
+
+    return { identities, counts, orphans, neverUsed, prodAdmin, verdict, asOf: fmt(asOf), staleDays, ageLimit,
+      byType: Object.values(byType).sort((a, b) => b.count - a.count),
+      byOwner: Object.values(byOwner).sort((a, b) => (b.worst ? b.worst.risk : 0) - (a.worst ? a.worst.risk : 0)),
+      warnings };
+  }
+
+  const SAMPLE = [
+    'identity_id,type,owner,created,last_used,credential_age_days,mfa,scope,environment',
+    'svc-billing-export,service_account,finance@acme.test,2023-02-01,2026-12-14,420,no,admin,prod',
+    'bot-slack-notify,bot,platform@acme.test,2024-06-10,2026-12-16,190,yes,write,prod',
+    'svc-legacy-sftp,service_account,,2022-01-15,2025-03-02,1400,no,write,prod',
+    'api-maps-geocode,api_key,data@acme.test,2025-11-01,2026-12-10,46,n/a,read,prod',
+    'svc-ci-deploy,service_account,platform@acme.test,2025-01-20,2026-12-15,330,yes,admin,staging',
+    'bot-standup,webhook,,2025-04-04,,120,no,read,dev',
+    'svc-reporting,service_account,data@acme.test,2025-08-08,2026-12-01,131,n/a,read,prod',
+    'svc-unknown-age,service_account,ops@acme.test,2025-08-08,2026-12-01,,no,read,prod',
+  ].join('\n');
+
+  return { meta, COLUMNS, parseCsv, toDate, analyse, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.analyse($('csv').value, { asOf: $('asof').value, staleDays: $('stale').value, ageLimitDays: $('age').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the export: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.identities.length + ' identities as of ' + res.asOf;
+    const cls = res.counts.critical ? 'bad' : res.counts.high ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.counts.critical + ' CRITICAL · ' + res.counts.high + ' HIGH</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Identities</th><th>Critical</th><th>High</th><th>Medium</th><th>No owner</th><th>Never used</th><th>Prod admin</th><th>Data gaps</th></tr>'
+      + '<tr><td>' + res.identities.length + '</td><td>' + res.counts.critical + '</td><td>' + res.counts.high + '</td><td>' + res.counts.medium
+      + '</td><td>' + res.orphans + '</td><td>' + res.neverUsed + '</td><td>' + res.prodAdmin + '</td><td>' + res.warnings.length + '</td></tr></table>';
+    $('ranked').innerHTML = '<h2>Ranked by what an attacker would take first</h2><table><tr><th>#</th><th>Identity</th><th>Type</th><th>Owner</th><th>Env / scope</th><th>Last used</th><th>Credential age</th><th>Risk</th><th>Why</th><th>Action</th></tr>'
+      + res.identities.map((x) => '<tr><td>' + x.rank + '</td><td>' + esc(x.id) + '</td><td>' + esc(x.type) + '</td><td>' + esc(x.owner) + '</td><td>'
+        + esc(x.environment + ' / ' + x.scope) + '</td><td>' + esc(x.lastUsed) + '</td><td>' + x.credentialAgeDays + 'd</td><td><span class="pill '
+        + (x.band === 'critical' ? 'bad' : x.band === 'high' ? 'warn' : 'ok') + '">' + x.risk + '</span></td><td>'
+        + esc(x.reasons.map((r) => r.text).join('; ') || '-') + '</td><td>' + esc(x.action) + '</td></tr>').join('') + '</table>';
+    $('rollup').innerHTML = '<h2>By type and owner</h2><table><tr><th>Type</th><th>Count</th><th>Worst risk</th></tr>'
+      + res.byType.map((t) => '<tr><td>' + esc(t.type) + '</td><td>' + t.count + '</td><td>' + t.risk + '</td></tr>').join('') + '</table>'
+      + '<table style="margin-top:10px"><tr><th>Owner</th><th>Identities</th><th>Worst identity</th></tr>'
+      + res.byOwner.map((o) => '<tr><td>' + esc(o.owner) + '</td><td>' + o.count + '</td><td>' + esc(o.worst.id + ' (risk ' + o.worst.risk + ')') + '</td></tr>').join('') + '</table>';
+    $('warnings').innerHTML = res.warnings.length === 0 ? '' : '<h2>Rows out of the ranking</h2><table><tr><th>Line</th><th>Identity</th><th>What is wrong</th></tr>'
+      + res.warnings.map((w) => '<tr><td>' + w.line + '</td><td>' + esc(w.id) + '</td><td>' + esc(w.message) + '</td></tr>').join('') + '</table>';
+    publish({ ok: true, verdict: res.counts.critical ? 'critical' : 'ok', summary: res.counts.critical + ' critical, ' + res.counts.high + ' high, ' + res.orphans + ' unowned' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('csv').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('nonhuman-identities.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlcsv').onclick = () => {
+    if (!last) return;
+    const rows = [['rank', 'identity_id', 'type', 'owner', 'environment', 'scope', 'last_used', 'credential_age_days', 'risk', 'reasons', 'action']]
+      .concat(last.identities.map((x) => [x.rank, x.id, x.type, x.owner, x.environment, x.scope, x.lastUsed, x.credentialAgeDays, x.risk, x.reasons.map((r) => r.code).join(' '), x.action]));
+    download('nonhuman-identities.csv', rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n'), 'text/csv');
+  };
+  $('sample').onclick();
+  $('asof').value = '2026-12-17';
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

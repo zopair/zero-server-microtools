@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Self-hosted LLM vs API Cost Break-Even Calculator — zero-server micro-tools 23</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.grid label{font-weight:400;color:var(--muted);font-size:13px}
+.grid input{width:100%;margin-top:5px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:break-word}
+section>div[id]{overflow-x:auto}
+table{min-width:640px}
+table{table-layout:fixed}
+th{white-space:normal}
+td:nth-last-child(2),th:nth-last-child(2){width:24%}
+td:last-child,th:last-child{width:20%}
+#summary table{table-layout:auto}
+#summary td,#summary th{width:auto}
+th{white-space:normal}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.5 ui-monospace,monospace;margin:0 0 10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 23</div>
+  <h1>Self-hosted LLM vs API Cost Break-Even Calculator</h1>
+  <p class="lede">Put in the hardware cost, the throughput you really get, the utilisation you really run at and the API price you would otherwise pay. Get the break-even volume, the cost per million tokens each way, and the utilisation at which the argument changes.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="grid">
+      <label>GPU cost per hour ($)<input id="gpu" type="number" min="0" step="0.5" value="2.5"></label>
+      <label>GPUs<input id="count" type="number" min="1" step="1" value="4"></label>
+      <label>Tokens per second per GPU<input id="tps" type="number" min="1" step="100" value="1200"></label>
+      <label>Utilisation (%)<input id="util" type="number" min="1" max="100" step="5" value="35"></label>
+      <label>Hours per month<input id="hours" type="number" min="1" max="744" step="24" value="730"></label>
+      <label>API price per 1M tokens ($)<input id="api" type="number" min="0" step="0.5" value="3"></label>
+      <label>Fixed monthly ops cost ($)<input id="ops" type="number" min="0" step="100" value="2500"></label>
+      <label>Your monthly token volume (millions)<input id="volume" type="number" min="0" step="10" value="900"></label>
+    </div>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Compare</button>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">Every number here is an input, not a benchmark: hardware prices, throughput and the API rate card all change. The tool does the arithmetic and names the assumption that decides the answer.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="util"></div>
+    <div id="warnings"></div>
+    <div class="row"><button id="dl">Download comparison (JSON)</button><button id="dlmd">Download comparison (Markdown)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no account, no price feed. Limits: it is arithmetic on the numbers you type. It does not know your real throughput, your queue behaviour, your cold-start cost, your staffing cost beyond the fixed figure, or the price you would actually negotiate. Self-hosted capacity is treated as fixed, so a volume above the stated capacity is reported as a capacity gap rather than silently priced. Hardware prices are inputs, not live data. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '23-selfhost-vs-api', title: 'Self-hosted LLM vs API Cost Break-Even Calculator', version: '1.0.0',
+    summary: 'Break-even volume, cost per million tokens and a utilisation table comparing self-hosted inference with an API price.' };
+
+  const num = (v) => { const n = Number(String(v == null ? '' : v).replace(/[,\s$]/g, '')); return Number.isFinite(n) ? n : NaN; };
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const round4 = (n) => Math.round(n * 10000) / 10000;
+
+  function compare(input = {}) {
+    const g = {
+      gpuHourlyCost: num(input.gpuHourlyCost), gpuCount: num(input.gpuCount), tokensPerSecondPerGpu: num(input.tokensPerSecondPerGpu),
+      utilisationPct: num(input.utilisationPct), hoursPerMonth: num(input.hoursPerMonth),
+      apiPricePerMillion: num(input.apiPricePerMillion), opsMonthly: num(input.opsMonthly), volumeMillions: num(input.volumeMillions),
+    };
+    const labels = {
+      gpuHourlyCost: 'GPU cost per hour', gpuCount: 'GPUs', tokensPerSecondPerGpu: 'Tokens per second per GPU',
+      utilisationPct: 'Utilisation (%)', hoursPerMonth: 'Hours per month', apiPricePerMillion: 'API price per 1M tokens',
+      opsMonthly: 'Fixed monthly ops cost', volumeMillions: 'Your monthly token volume (millions)',
+    };
+    for (const [k, v] of Object.entries(g)) {
+      if (!Number.isFinite(v)) throw new Error('"' + labels[k] + '" needs a number.');
+      if (v < 0) throw new Error('"' + labels[k] + '" cannot be negative.');
+    }
+    if (g.gpuCount < 1) throw new Error('"GPUs" must be at least one.');
+    if (g.tokensPerSecondPerGpu <= 0) throw new Error('"Tokens per second per GPU" must be greater than zero.');
+    if (g.utilisationPct <= 0 || g.utilisationPct > 100) throw new Error('"Utilisation (%)" must be between 1 and 100.');
+    if (g.hoursPerMonth <= 0 || g.hoursPerMonth > 744) throw new Error('"Hours per month" must be between 1 and 744.');
+    if (g.apiPricePerMillion <= 0) throw new Error('"API price per 1M tokens" must be greater than zero.');
+
+    const capacityTokens = g.tokensPerSecondPerGpu * g.gpuCount * 3600 * g.hoursPerMonth * (g.utilisationPct / 100);
+    const capacityMillions = capacityTokens / 1e6;
+    const hardwareMonthly = g.gpuHourlyCost * g.gpuCount * g.hoursPerMonth;
+    const selfHostMonthly = hardwareMonthly + g.opsMonthly;
+    const selfHostPerMillion = capacityMillions > 0 ? selfHostMonthly / capacityMillions : null;
+    const breakEvenMillions = selfHostMonthly / g.apiPricePerMillion;
+    const requestedMillions = g.volumeMillions;
+
+    const apiAtRequested = requestedMillions * g.apiPricePerMillion;
+    const selfHostAtRequested = requestedMillions <= capacityMillions
+      ? selfHostMonthly
+      : selfHostMonthly + ((requestedMillions - capacityMillions) / capacityMillions) * selfHostMonthly;
+
+    const capacityGapMillions = Math.max(0, round2(requestedMillions - capacityMillions));
+    const cheaper = apiAtRequested < selfHostAtRequested ? 'api' : apiAtRequested > selfHostAtRequested ? 'self_hosted' : 'tie';
+    const saving = Math.abs(round2(selfHostAtRequested - apiAtRequested));
+
+    const utilisation = [20, 40, 60, 80].map((pct) => {
+      const cap = (capacityMillions / (g.utilisationPct / 100)) * (pct / 100);
+      const perMillion = cap > 0 ? round2(selfHostMonthly / cap) : null;
+      return {
+        utilisationPct: pct, capacityMillions: round2(cap), selfHostPerMillion: perMillion,
+        breakEvenMillions: perMillion ? round2(selfHostMonthly / g.apiPricePerMillion) : null,
+        cheaper: perMillion === null ? 'n/a' : perMillion < g.apiPricePerMillion ? 'self_hosted' : 'api',
+        atRequested: round2(cap >= requestedMillions ? selfHostMonthly : selfHostMonthly * (requestedMillions / cap)),
+      };
+    });
+
+    const warnings = [];
+    if (g.opsMonthly === 0) warnings.push('Fixed monthly ops cost is zero: staff, storage and egress are what usually make self-hosting expensive, and leaving them out flatters the answer.');
+    if (g.utilisationPct > 90) warnings.push('Utilisation above 90% is a queue, not a saving: latency and overflows become the cost.');
+    if (g.utilisationPct < 15) warnings.push('Utilisation below 15% means you are paying for idle GPUs; the cost per token is mostly idle time.');
+    if (capacityGapMillions > 0) warnings.push('Your volume is ' + capacityGapMillions + 'M tokens above this capacity, so the self-hosted figure is a linear extrapolation, not a real plan: you would need more GPUs.');
+    if (g.opsMonthly > hardwareMonthly) warnings.push('Fixed ops cost exceeds the GPU bill: the decision is a staffing decision as much as a hardware one.');
+
+    const verdict = requestedMillions === 0
+      ? 'Set a monthly volume above zero: the comparison is about a volume, not a capacity.'
+      : 'At ' + requestedMillions + 'M tokens a month, the API costs $' + round2(apiAtRequested) + ' and self-hosting at ' + g.utilisationPct + '% utilisation costs $'
+        + round2(selfHostAtRequested) + '. Break-even is ' + round2(breakEvenMillions) + 'M tokens a month, so '
+        + (requestedMillions < breakEvenMillions ? 'the API is cheaper by $' + saving + ' a month at this volume.' : 'self-hosting is cheaper by $' + saving + ' a month at this volume.')
+        + ' Self-hosted cost per million at this utilisation: $' + (selfHostPerMillion === null ? 'n/a' : round2(selfHostPerMillion)) + ' against $' + g.apiPricePerMillion + ' from the API.';
+
+    return {
+      inputs: g, capacityMillions: round2(capacityMillions), hardwareMonthly: round2(hardwareMonthly), selfHostMonthly: round2(selfHostMonthly),
+      selfHostPerMillion: selfHostPerMillion === null ? null : round2(selfHostPerMillion), breakEvenMillions: round2(breakEvenMillions),
+      apiAtRequested: round2(apiAtRequested), selfHostAtRequested: round2(selfHostAtRequested), cheaper, saving,
+      capacityGapMillions, utilisation, warnings, verdict,
+      breakEvenMultiple: breakEvenMillions > 0 && requestedMillions > 0 ? round2(breakEvenMillions / requestedMillions) : null,
+    };
+  }
+
+  function toMarkdown(r) {
+    const out = ['# Self-hosted vs API: the break-even', '', r.verdict, '',
+      '| Metric | Value |', '|---|---|',
+      '| Capacity at stated utilisation | ' + r.capacityMillions + 'M tokens/month |',
+      '| GPU bill | $' + r.hardwareMonthly + ' |', '| Total self-hosted monthly | $' + r.selfHostMonthly + ' |',
+      '| Self-hosted per 1M tokens | $' + (r.selfHostPerMillion === null ? 'n/a' : r.selfHostPerMillion) + ' |',
+      '| API per 1M tokens | $' + r.inputs.apiPricePerMillion + ' |',
+      '| Break-even volume | ' + r.breakEvenMillions + 'M tokens/month |',
+      '| API cost at your volume | $' + r.apiAtRequested + ' |', '| Self-hosted cost at your volume | $' + r.selfHostAtRequested + ' |',
+      '', '## Utilisation sensitivity', '', '| Utilisation | Capacity | Self-hosted per 1M | Cheaper |', '|---|---|---|---|'];
+    for (const u of r.utilisation) out.push('| ' + u.utilisationPct + '% | ' + u.capacityMillions + 'M | $' + (u.selfHostPerMillion === null ? 'n/a' : u.selfHostPerMillion) + ' | ' + u.cheaper + ' |');
+    return out.join('\n') + '\n';
+  }
+
+  const SAMPLE = { gpuHourlyCost: 2.5, gpuCount: 4, tokensPerSecondPerGpu: 1200, utilisationPct: 35, hoursPerMonth: 730, apiPricePerMillion: 3, opsMonthly: 2500, volumeMillions: 900 };
+
+  return { meta, compare, toMarkdown, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  let last = null;
+
+  function read() {
+    return { gpuHourlyCost: $('gpu').value, gpuCount: $('count').value, tokensPerSecondPerGpu: $('tps').value, utilisationPct: $('util').value,
+      hoursPerMonth: $('hours').value, apiPricePerMillion: $('api').value, opsMonthly: $('ops').value, volumeMillions: $('volume').value };
+  }
+
+  function run() {
+    let res;
+    try { res = CORE.compare(read()); }
+    catch (e) {
+      $('status').textContent = 'Check the inputs: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.capacityMillions + 'M tokens/month of capacity';
+    const cls = res.cheaper === 'api' ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + (res.cheaper === 'api' ? 'API IS CHEAPER' : res.cheaper === 'tie' ? 'DEAD HEAT' : 'SELF-HOSTING IS CHEAPER') + '</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Capacity / month</th><th>GPU bill</th><th>Total self-hosted</th><th>Per 1M self-hosted</th><th>API per 1M</th><th>Break-even volume</th><th>API at your volume</th><th>Self-hosted at your volume</th></tr>'
+      + '<tr><td>' + res.capacityMillions + 'M</td><td>' + money(res.hardwareMonthly) + '</td><td>' + money(res.selfHostMonthly) + '</td><td>'
+      + (res.selfHostPerMillion === null ? 'n/a' : money(res.selfHostPerMillion)) + '</td><td>' + money(res.inputs.apiPricePerMillion) + '</td><td>'
+      + res.breakEvenMillions + 'M</td><td>' + money(res.apiAtRequested) + '</td><td>' + money(res.selfHostAtRequested) + '</td></tr></table>';
+    $('util').innerHTML = '<h2>What utilisation does to the answer</h2><table><tr><th>Utilisation</th><th>Capacity</th><th>Self-hosted per 1M</th><th>Break-even</th><th>Cheaper</th></tr>'
+      + res.utilisation.map((u) => '<tr><td>' + u.utilisationPct + '%</td><td>' + u.capacityMillions + 'M</td><td>' + (u.selfHostPerMillion === null ? 'n/a' : money(u.selfHostPerMillion))
+        + '</td><td>' + (u.breakEvenMillions === null ? 'n/a' : u.breakEvenMillions + 'M') + '</td><td><span class="pill ' + (u.cheaper === 'api' ? 'warn' : 'ok') + '">'
+        + u.cheaper.replace('_', '-').toUpperCase() + '</span></td></tr>').join('') + '</table>';
+    $('warnings').innerHTML = res.warnings.length === 0 ? '' : '<h2>Assumptions to check</h2><ul>' + res.warnings.map((w) => '<li>' + esc(w) + '</li>').join('') + '</ul>';
+    publish({ ok: true, verdict: res.cheaper, summary: 'break-even ' + res.breakEvenMillions + 'M/month, ' + res.cheaper + ' cheaper by $' + res.saving });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => {
+    const s = CORE.SAMPLE;
+    $('gpu').value = s.gpuHourlyCost; $('count').value = s.gpuCount; $('tps').value = s.tokensPerSecondPerGpu; $('util').value = s.utilisationPct;
+    $('hours').value = s.hoursPerMonth; $('api').value = s.apiPricePerMillion; $('ops').value = s.opsMonthly; $('volume').value = s.volumeMillions;
+    $('status').textContent = '';
+  };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('selfhost-vs-api.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlmd').onclick = () => { if (last) download('selfhost-vs-api.md', CORE.toMarkdown(last), 'text/markdown'); };
+  $('sample').onclick();
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

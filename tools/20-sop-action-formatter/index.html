@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>SOP &amp; Meeting Action-Item Formatter — zero-server micro-tools 20</title>
+<style>
+:root{--bg:#0f1216;--card:#171c22;--line:#2a323c;--fg:#e7ecf2;--muted:#9aa7b4;--accent:#4da3ff;--ok:#3ecf8e;--warn:#f2b544;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f6f8fa;--card:#ffffff;--line:#d8dee4;--fg:#111418;--muted:#57606a;--accent:#0b62c4;--ok:#1a7f4b;--warn:#8a6100;--bad:#b42318}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:980px;margin:0 auto;padding:0 20px}
+header{padding-top:34px}
+.brand{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 22px;max-width:74ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;font-weight:600;font-size:13px;margin:0 0 8px}
+textarea{width:100%;min-height:200px;resize:vertical;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+input{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px ui-monospace,monospace}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:600 13px/1 inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#04121f}
+.status{color:var(--muted);font-size:13px}
+h2{font-size:12px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font:12.5px/1.45 ui-monospace,monospace}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{white-space:nowrap}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font:700 11px/1.5 ui-monospace,monospace;letter-spacing:.04em;white-space:nowrap}
+.pill.ok{background:rgba(62,207,142,.16);color:var(--ok)}
+.pill.warn{background:rgba(242,181,68,.16);color:var(--warn)}
+.pill.bad{background:rgba(255,107,107,.16);color:var(--bad)}
+#verdict{margin-bottom:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.5 ui-monospace,monospace;margin:0 0 10px}
+footer{color:var(--muted);font-size:12px;padding:8px 20px 44px}
+code{font:12px ui-monospace,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ZOPAIR · zero-server micro-tools · 20</div>
+  <h1>SOP &amp; Meeting Action-Item Formatter</h1>
+  <p class="lede">Paste raw meeting notes and get the actions with an owner and a real due date, the decisions, the open questions, and an SOP skeleton built from the steps in the order they were said. Anything it cannot pin down is flagged, not invented.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="notes">Raw notes — one line per note, speakers as <code>Name: ...</code></label>
+    <textarea id="notes" spellcheck="false" style="min-height:230px"></textarea>
+    <div class="row">
+      <button id="sample">Load example</button>
+      <button id="run" class="primary">Format the notes</button>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">Meeting date<input id="date" type="date" style="width:160px"></label>
+      <label style="margin:0;font-weight:400;color:var(--muted);display:flex;gap:8px;align-items:center">SOP title<input id="title" type="text" placeholder="Onboarding a new client" style="width:230px"></label>
+      <span id="status" class="status"></span>
+    </div>
+    <p class="status" style="margin:10px 0 0">Relative dates ("by Friday", "next week", "end of month") resolve against the meeting date. Mark an action with <code>- [ ]</code>, <code>TODO</code>, <code>ACTION</code> or an imperative verb; the tool also picks up decisions and open questions.</p>
+  </section>
+  <section id="out" class="card" hidden>
+    <div id="verdict"></div>
+    <div id="summary"></div>
+    <div id="actions"></div>
+    <div id="decisions"></div>
+    <div id="questions"></div>
+    <div id="sop"></div>
+    <div class="row"><button id="dl">Download JSON</button><button id="dlmd">Download SOP and actions (Markdown)</button></div>
+  </section>
+</main>
+<footer>Runs offline: no network request, no telemetry, no upload, no calendar or task sync. The notes never leave this page. Limits: extraction is rule-based, so an action written without a verb, a name or a date marker stays flagged for a person. Relative dates resolve to the next occurrence after the meeting date, which is a convention, not a fact about what anyone meant. It does not join a call, does not transcribe audio, does not write back to your task tracker, and the SOP skeleton is a draft of the steps that were spoken, not an approved procedure. © 2026 ALY HUSSEIN ZOPAIR. All rights reserved.</footer>
+<script id="core">
+const CORE = (() => {
+  const meta = { id: '20-sop-action-formatter', title: 'SOP & Meeting Action-Item Formatter', version: '1.0.0',
+    summary: 'Extracts action items with owners and resolved due dates, decisions and open questions from raw notes, and drafts an SOP skeleton.' };
+
+  const DAY = 86400000;
+  const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const IMPERATIVE = /^(?:send|draft|review|schedule|confirm|update|prepare|follow\s?up|share|book|fix|ship|write|call|email|ping|create|add|remove|migrate|document|test|deploy|publish|ask|check|chase|own|circulate|collect|approve|sign|renew|rotate|onboard|escalate|close|open|plan|define|measure|verify)\b/i;
+  const ACTION_MARK = /^(?:[-*]\s*\[[ xX]\]|todo\b|action\b|ai\s*:|next\s+step\b|follow[- ]?up\b)\s*[:.-]?\s*/i;
+  const SPEAKER = /^([A-Z][A-Za-z'’.-]+(?:\s+[A-Z][A-Za-z'’.-]+)?)\s*(?:\([^)]*\))?\s*:\s*(.+)$/;
+  const DECISION = /\b(?:we(?:'| a)?(?:re|ll)? (?:decided|agreed|approved|signed off)|decided to|agreed to|the decision is|we will go with|approved)\b/i;
+  const QUESTION = /\?\s*$|^(?:q|open|question)\s*[:.-]\s*/i;
+
+  const fmt = (t) => new Date(t).toISOString().slice(0, 10);
+  function parseDate(s) {
+    const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    const d = new Date(t);
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? t : null;
+  }
+  function addDays(t, n) { return t + n * DAY; }
+  function endOfMonth(t) {
+    const d = new Date(t);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0);
+  }
+  function nextWeekday(t, name) {
+    const target = WEEKDAYS.indexOf(name.toLowerCase());
+    if (target < 0) return null;
+    const cur = new Date(t).getUTCDay();
+    let delta = (target - cur + 7) % 7;
+    if (delta === 0) delta = 7;
+    return addDays(t, delta);
+  }
+
+  function resolveDue(text, meeting) {
+    const iso = text.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    if (iso) {
+      const t = parseDate(iso[1]);
+      if (t !== null) return { due: fmt(t), basis: 'explicit date', from: iso[1] };
+    }
+    const byWeekday = text.match(/\b(?:by|on|before|due)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i);
+    if (byWeekday) {
+      const t = nextWeekday(meeting, byWeekday[1]);
+      if (t !== null) return { due: fmt(t), basis: 'next ' + byWeekday[1].toLowerCase() + ' after the meeting', from: byWeekday[0] };
+    }
+    const inDays = text.match(/\bin\s+(\d{1,2})\s+days?\b/i);
+    if (inDays) return { due: fmt(addDays(meeting, Number(inDays[1]))), basis: inDays[0], from: inDays[0] };
+    const inWeeks = text.match(/\bin\s+(\d{1,2})\s+weeks?\b/i);
+    if (inWeeks) return { due: fmt(addDays(meeting, Number(inWeeks[1]) * 7)), basis: inWeeks[0], from: inWeeks[0] };
+    if (/\btomorrow\b/i.test(text)) return { due: fmt(addDays(meeting, 1)), basis: 'tomorrow', from: 'tomorrow' };
+    if (/\b(?:today|eod|end of day)\b/i.test(text)) return { due: fmt(meeting), basis: 'end of the meeting day', from: 'today' };
+    if (/\bnext\s+week\b/i.test(text)) return { due: fmt(addDays(meeting, 7)), basis: 'next week (meeting date plus seven days)', from: 'next week' };
+    if (/\bend\s+of\s+(?:the\s+)?month\b/i.test(text)) return { due: fmt(endOfMonth(meeting)), basis: 'end of the meeting month', from: 'end of month' };
+    if (/\bnext\s+month\b/i.test(text)) {
+      const d = new Date(meeting);
+      const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, Math.min(d.getUTCDate(), 28));
+      return { due: fmt(t), basis: 'same day next month', from: 'next month' };
+    }
+    const ordinal = text.match(/\bby\s+the\s+(\d{1,2})(?:st|nd|rd|th)\b/i);
+    if (ordinal) {
+      const day = Number(ordinal[1]);
+      const d = new Date(meeting);
+      let t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), day);
+      if (t <= meeting) t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, day);
+      return { due: fmt(t), basis: 'the next ' + day + 'th after the meeting', from: ordinal[0] };
+    }
+    return { due: null, basis: null, from: null };
+  }
+
+  function format(text, opts = {}) {
+    if (typeof text !== 'string' || text.trim() === '') throw new Error('Paste the meeting notes first.');
+    const meeting = opts.meetingDate ? parseDate(opts.meetingDate) : Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+    if (meeting === null) throw new Error('The meeting date must be written as YYYY-MM-DD.');
+    const title = String(opts.title || '').trim();
+
+    const actions = [], decisions = [], questions = [];
+    const seen = new Set();
+    const lines = text.replace(/\r\n/g, '\n').split('\n');
+
+    lines.forEach((raw, i) => {
+      const line = raw.trim();
+      if (line === '' || /^#{1,6}\s/.test(line)) return;
+      let speaker = null;
+      let body = line;
+      const sm = line.match(SPEAKER);
+      if (sm) { speaker = sm[1]; body = sm[2].trim(); }
+
+      if (DECISION.test(body)) {
+        decisions.push({ text: body.replace(/^[-*]\s*/, ''), speaker, line: i + 1 });
+        return;
+      }
+
+      // "Sam, can you draft X by Friday?" is a request to a named person, not an open question.
+      const addressed = (body.match(/^([A-Z][A-Za-z'\u2019-]+),\s+/) || [])[1] || null;
+      const withoutAddress = body.replace(/^[A-Z][A-Za-z'\u2019-]+,\s+/, '');
+      const request = withoutAddress.match(/^(?:can|could|would|will)\s+you\s+(.+)$/i);
+
+      if (!request && QUESTION.test(body)) {
+        questions.push({ text: body.replace(/^[-*]\s*/, ''), speaker, line: i + 1 });
+        return;
+      }
+
+      const marked = ACTION_MARK.test(body);
+      const cleaned = (request ? request[1] : body).replace(ACTION_MARK, '').replace(/^I(?:'ll| will| am going to| shall)\s+/i, '');
+      const imperative = IMPERATIVE.test(cleaned);
+      if (!marked && !imperative && !request) return;
+
+      const ownerFromLine = body.match(/@([A-Z][A-Za-z'\u2019-]+)/);
+      const ownerPattern = cleaned.match(/^([A-Z][a-z]+)\s+(?:to|will|owns?|takes)\b/);
+      const owner = addressed || (ownerFromLine ? ownerFromLine[1] : speaker || (ownerPattern ? ownerPattern[1] : null));
+      const due = resolveDue(body, meeting);
+      const stripOwner = !addressed && !ownerFromLine && !speaker && ownerPattern;
+      const actionText = stripOwner ? cleaned.replace(/^([A-Z][a-z]+)\s+(?:to|will)\s+/, '') : cleaned;
+      const action = actionText
+        .replace(/\bby\s+(?:the\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|tomorrow|today|eod|end of day|next week|end of (?:the )?month|next month)\b/ig, '')
+        .replace(/\bby\s+the\s+\d{1,2}(?:st|nd|rd|th)\b/ig, '')
+        .replace(/\bin\s+\d{1,2}\s+(?:days?|weeks?)\b/ig, '')
+        .replace(/\bby\s+\d{4}-\d{2}-\d{2}\b/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/[\s,;.!?]+$/, '')
+        .trim();
+      const key = action.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      actions.push({
+        text: action, owner, due: due.due, dueBasis: due.basis, duePhrase: due.from,
+        line: i + 1, source: line,
+        flagged: [!owner ? 'no owner' : null, !due.due ? 'no due date' : null].filter(Boolean),
+      });
+    });
+
+    const withOwner = actions.filter((a) => a.owner).length;
+    const withDue = actions.filter((a) => a.due).length;
+    const flagged = actions.filter((a) => a.flagged.length > 0).length;
+
+    const sopSteps = actions.map((a, i) => ({
+      step: i + 1, action: a.text, owner: a.owner || 'unassigned', due: a.due || 'no date set',
+    }));
+
+    const md = [];
+    md.push('# ' + (title || 'Meeting actions and draft SOP'));
+    md.push('');
+    md.push('Meeting date: ' + fmt(meeting));
+    md.push('');
+    md.push('## Actions');
+    md.push('');
+    md.push('| # | Action | Owner | Due | Note |');
+    md.push('|---|---|---|---|---|');
+    actions.forEach((a, i) => md.push('| ' + (i + 1) + ' | ' + a.text.replace(/\|/g, '/') + ' | ' + (a.owner || 'unassigned') + ' | ' + (a.due || 'not set') + ' | ' + (a.dueBasis || (a.flagged.join(', ') || '')) + ' |'));
+    if (decisions.length) {
+      md.push('', '## Decisions', '');
+      decisions.forEach((d) => md.push('- ' + d.text));
+    }
+    if (questions.length) {
+      md.push('', '## Open questions', '');
+      questions.forEach((q) => md.push('- ' + q.text + (q.speaker ? ' (' + q.speaker + ')' : '')));
+    }
+    md.push('', '## Draft SOP', '');
+    if (sopSteps.length === 0) md.push('_No steps were extractable from these notes._');
+    else sopSteps.forEach((s) => md.push(s.step + '. ' + s.action + ' — owner: ' + s.owner + ', due: ' + s.due));
+
+    const verdict = actions.length === 0
+      ? 'No action item found. Notes with no verb, no checkbox and no owner produce nothing: add "ACTION:" markers or start the line with a verb.'
+      : actions.length + ' action(s), ' + withOwner + ' with an owner, ' + withDue + ' with a date. '
+        + (flagged ? flagged + ' need a person before they go out: ' + actions.filter((a) => a.flagged.length).slice(0, 3).map((a) => '"' + a.text.slice(0, 40) + '" (' + a.flagged.join(', ') + ')').join(', ') + '.'
+          : 'Every action has an owner and a date.');
+
+    return {
+      actions, decisions, questions, sopSteps, markdown: md.join('\n') + '\n',
+      counts: { actions: actions.length, withOwner, withDue, flagged, decisions: decisions.length, questions: questions.length },
+      meetingDate: fmt(meeting), title: title || null, verdict,
+    };
+  }
+
+  const SAMPLE = [
+    'Weekly ops sync — 17 December',
+    '',
+    'Maya: We decided to move the client onboarding to a self-serve flow in January.',
+    'Maya: Sam, can you draft the new onboarding checklist by Friday?',
+    'Sam: I will send the draft checklist by Friday and share it with support.',
+    'Sam: TODO confirm the data-retention wording with legal by 2026-12-22.',
+    '- [ ] Priya to book the customer call for the pilot review next week.',
+    'Priya: ACTION: rotate the staging API keys in 3 days.',
+    'Maya: We agreed to freeze scope after the 20th.',
+    'Priya: Do we need a second reviewer for the checklist?',
+    'Sam: Update the runbook after the migration.',
+    'Maya: The migration window is still unclear.',
+  ].join('\n');
+
+  return { meta, format, resolveDue, parseDate, SAMPLE };
+})();
+</script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let last = null;
+
+  function run() {
+    let res;
+    try { res = CORE.format($('notes').value, { meetingDate: $('date').value, title: $('title').value }); }
+    catch (e) {
+      $('status').textContent = 'Check the input: ' + e.message;
+      $('out').hidden = true;
+      publish({ ok: false, verdict: 'error', summary: e.message });
+      return;
+    }
+    last = res;
+    $('out').hidden = false;
+    $('status').textContent = res.counts.actions + ' action(s)';
+    const cls = res.counts.actions === 0 ? 'bad' : res.counts.flagged ? 'warn' : 'ok';
+    $('verdict').innerHTML = '<span class="pill ' + cls + '">' + res.counts.actions + ' ACTIONS · ' + res.counts.flagged + ' FLAGGED</span> <strong>' + esc(res.verdict) + '</strong>';
+    $('summary').innerHTML = '<table><tr><th>Actions</th><th>With owner</th><th>With date</th><th>Flagged</th><th>Decisions</th><th>Open questions</th><th>Meeting date</th></tr>'
+      + '<tr><td>' + res.counts.actions + '</td><td>' + res.counts.withOwner + '</td><td>' + res.counts.withDue + '</td><td>' + res.counts.flagged + '</td><td>'
+      + res.counts.decisions + '</td><td>' + res.counts.questions + '</td><td>' + res.meetingDate + '</td></tr></table>';
+    $('actions').innerHTML = '<h2>Action items</h2><table><tr><th>#</th><th>Action</th><th>Owner</th><th>Due</th><th>How the date was read</th><th>Line</th></tr>'
+      + (res.actions.length === 0 ? '<tr><td colspan="6">None found.</td></tr>' : res.actions.map((a, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(a.text) + '</td><td>'
+        + (a.owner ? esc(a.owner) : '<span class="pill bad">UNASSIGNED</span>') + '</td><td>' + (a.due || '<span class="pill warn">NO DATE</span>') + '</td><td>'
+        + esc(a.dueBasis || '-') + '</td><td>' + a.line + '</td></tr>').join('')) + '</table>';
+    $('decisions').innerHTML = res.decisions.length === 0 ? '' : '<h2>Decisions</h2><ul>' + res.decisions.map((d) => '<li>' + esc(d.text) + '</li>').join('') + '</ul>';
+    $('questions').innerHTML = res.questions.length === 0 ? '' : '<h2>Open questions</h2><ul>' + res.questions.map((q) => '<li>' + esc(q.text) + '</li>').join('') + '</ul>';
+    $('sop').innerHTML = '<h2>Draft SOP</h2><pre>' + esc(res.markdown) + '</pre>';
+    publish({ ok: true, verdict: res.counts.flagged ? 'flagged' : 'clean', summary: res.counts.actions + ' actions, ' + res.counts.withDue + ' dated, ' + res.counts.flagged + ' flagged' });
+  }
+
+  function publish(v) { window.__SELFTEST__ = v; document.body.dataset.selftest = JSON.stringify(v); }
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  $('sample').onclick = () => { $('notes').value = CORE.SAMPLE; $('status').textContent = ''; };
+  $('run').onclick = run;
+  $('dl').onclick = () => { if (last) download('meeting-actions.json', JSON.stringify({ tool: CORE.meta.id, result: last }, null, 2), 'application/json'); };
+  $('dlmd').onclick = () => { if (last) download('sop-and-actions.md', last.markdown, 'text/markdown'); };
+  $('sample').onclick();
+  $('date').value = '2026-12-17';
+  $('title').value = 'Client onboarding, draft procedure';
+  if (location.hash === '#selftest') run();
+})();
+</script>
+</body>
+</html>

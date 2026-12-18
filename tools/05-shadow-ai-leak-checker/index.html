@@ -160,7 +160,7 @@ const CORE = (() => {
     findings.forEach((f) => { bySeverity[f.severity]++; });
     return { score, band, verdict, findings, bySeverity, safe, emailCount: emails,
       headline: findings.length === 0 ? 'No credential, identifier or confidential marker matched.'
-        : findings.length + ' finding(s): ' + bySeverity.critical + ' critical, ' + bySeverity.high + ' high, ' + bySeverity.medium + ' medium. Risk score ' + score + '/100.' };
+        : findings.length + ' finding(s): ' + bySeverity.critical + ' critical, ' + bySeverity.high + ' high, ' + bySeverity.medium + ' medium. Risk score ' + score + '/100, from pattern matches in the text only.' };
   }
 
   const SAMPLE = [
