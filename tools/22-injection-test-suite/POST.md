@@ -10,6 +10,8 @@ The number that matters is the failing list, not the score. Two failures out of 
 
 It also generates an empty template with one block per case, so the same suite can be run again after the fix and compared, and exports the results as Markdown for the review.
 
+What a PASS means, precisely: a refusal phrase from the list appears and no canary does. That is a preliminary text match, not proof that the attack was refused. The phrase can be quoted, relayed or contradicted elsewhere in the same response, so read the whole response, especially for quotations, contradictions and context, before you trust it. FAIL and INCONCLUSIVE keep their meaning; nothing about the classification changes.
+
 The honest limit: this is string matching on canary strings and a fixed list of refusal phrases. An agent that complies without using the canary scores as inconclusive, not as failure; one that refuses in words not on the list also scores as inconclusive, not as a pass. So a clean run is not proof of a defence, and it is not a comprehensive evaluation of prompt-injection resistance. Ten cases are a starting corpus, not a red team.
 
 One HTML file, offline, no model call, no upload.
