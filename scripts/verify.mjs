@@ -2,7 +2,7 @@
 // self-contained file, works offline, is tested, and is documented.
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { TOOLS_DIR, toolDirs, loadCore, loadHtml } from './core-harness.mjs';
+import { ROOT, TOOLS_DIR, toolDirs, loadCore, loadHtml } from './core-harness.mjs';
 
 const MAX_BYTES = 200 * 1024;
 const FORBIDDEN = [
