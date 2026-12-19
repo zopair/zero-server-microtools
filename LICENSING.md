@@ -16,7 +16,7 @@ Anything not in the table needs a written licence: modification, sublicensing, c
 
 ## Price
 
-- **The one published price is $100 per tool, for the standalone download.** One Gumroad product per tool, no discount codes, no launch pricing, no "regular $X" text. `README.md` and `PLAN.md` state the same price; if they ever disagree with this page, this page and `LICENSE` are the ones to correct first.
+- **The one published price is $39 per tool, for the standalone download.** One Gumroad product per tool, no discount codes, no launch pricing, no "regular $X" text. `README.md` and `PLAN.md` state the same price; if they ever disagree with this page, this page and `LICENSE` are the ones to correct first.
 - **Licence fees for commercial and evaluation use are not published.** There is no list price for a commercial licence, an evaluation permission, a site licence or an enterprise agreement. The fee, the term, the service level, any trial period and any discount are set only in a signed agreement.
 - Nothing else in this repository is priced, and no other price is implied.
 

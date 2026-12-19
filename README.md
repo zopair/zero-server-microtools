@@ -10,7 +10,7 @@
 - **Batch 2 (tools 11-20): built, tested and verified.** 128 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
 - **Batch 3 (tools 21-30): built, tested and verified.** 133 unit tests pass, every tool passes a rendered check in headless Chrome, and each has its own README and a ready-to-post daily description.
 - **Tools 31-100: planned.** Each has a per-project plan in `PLAN.md` with its problem, input, output, deterministic scope, limits, effort and batch.
-- **Published where:** this repository is the source. Standalone downloads are packaged with `npm run package` and listed one per tool, at the single price of $100, with no discount codes.
+- **Published where:** this repository is the source. Standalone downloads are packaged with `npm run package` and listed one per tool, at the single price of $39, with no discount codes.
 
 ## What a tool is
 
@@ -178,4 +178,4 @@ Proprietary. Copyright (c) 2026 ALY HUSSEIN ZOPAIR — علي حسين زبير.
 - **Commercial use** — an organisation using a tool in its operations or inside something it delivers needs a written commercial licence.
 - **Redistribution** — reselling, republishing, bundling or hosting the file for others needs a written licence that grants it. Buying a download does not.
 
-The one published price is **$100 per tool** for the standalone download, with no discount codes; `PLAN.md` section 6 and `LICENSING.md` state the same price. Fees for commercial and evaluation licences are not published and are set only in a signed agreement. Third-party components keep their own terms; see `NOTICE`.
+The one published price is **$39 per tool** for the standalone download, with no discount codes; `PLAN.md` section 6 and `LICENSING.md` state the same price. Fees for commercial and evaluation licences are not published and are set only in a signed agreement. Third-party components keep their own terms; see `NOTICE`.
